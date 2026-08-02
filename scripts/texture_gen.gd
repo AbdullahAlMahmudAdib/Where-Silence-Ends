@@ -29,6 +29,27 @@ static func grass(size: int = 512) -> ImageTexture:
 	return _noise_tex(size, 11, Color(0.055, 0.075, 0.05), Color(0.03, 0.03, 0.02), 0.035)
 
 
+## 落叶层（深棕 + 碎叶斑点，树林地面）
+static func leaf_litter(size: int = 512) -> ImageTexture:
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var noise := FastNoiseLite.new()
+	noise.seed = 91
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 0.05
+	noise.fractal_octaves = 4
+	for y in size:
+		for x in size:
+			var n := noise.get_noise_2dv(Vector2(x, y)) * 0.5 + 0.5
+			var c := Color(0.10 + 0.05 * n, 0.07 + 0.04 * n, 0.045 + 0.025 * n)
+			# 碎叶斑点（随机暗点模拟枯叶）
+			if randf() < 0.07:
+				c = c.darkened(0.55)
+			elif randf() < 0.04:
+				c = c.lightened(0.25)
+			img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
+
+
 ## 树皮：深棕 + 纵向裂纹 + 节疤
 static func bark(size: int = 256) -> ImageTexture:
 	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)

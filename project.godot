@@ -27,6 +27,10 @@ window/stretch/aspect="expand"
 
 project/assembly_name="乡间小巷"
 
+[filesystem]
+
+import/blender/enabled=false
+
 [physics]
 
 3d/physics_engine="Jolt Physics"

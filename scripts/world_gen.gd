@@ -22,9 +22,10 @@ const TREE_GLBS := [
 	"res://assets/trees/tree_04.glb", "res://assets/trees/tree_05.glb",
 	"res://assets/trees/tree_06.glb", "res://assets/trees/tree_07.glb",
 	"res://assets/trees/tree_08.glb", "res://assets/trees/tree_09.glb",
+	"res://assets/trees/tree_10.glb",
 ]
 ## 各树变体的生成高度（米），用于按目标高度缩放
-const TREE_HEIGHTS := [10.5, 8.5, 12.0, 9.5, 11.0, 9.0, 13.0, 8.0, 9.5, 7.0]
+const TREE_HEIGHTS := [10.5, 8.5, 12.0, 9.5, 11.0, 9.0, 13.0, 8.0, 9.5, 7.0, 6.0]
 
 # Blender 生成的中国农村民居 GLB
 const HOUSE_GLBS := [
@@ -52,6 +53,7 @@ func build() -> void:
 	_build_boundary_walls()
 	_build_streetlights()
 	_build_scatter()
+	_build_left_grass()
 	_build_moon()
 	var leaves: Node3D = LeafSystemScript.new()
 	add_child(leaves)
@@ -283,18 +285,24 @@ func _build_left_forest() -> void:
 		add_child(t)
 
 
-## 生成一棵树：从 Blender GLB 资产中随机选一棵，缩放到目标高度
+## 生成一棵树：全部替换为新阔叶树 tree_10，按目标高度缩放；树皮随机色调（纹理乘色）
 func _make_tree(height: float, style: int) -> Node3D:
-	var idx := 0
-	if style == 0:
-		idx = randi() % 4
-	elif style == 1:
-		idx = 4 + randi() % 3
-	else:
-		idx = 7 + randi() % 3
+	var idx := 10
 	var t: Node3D = load(TREE_GLBS[idx]).instantiate()
 	var s: float = height / TREE_HEIGHTS[idx] * randf_range(0.88, 1.12)
 	t.scale = Vector3.ONE * s
+	for mi in t.find_children("*", "MeshInstance3D", true, false):
+		var m: Mesh = mi.mesh
+		for surf in m.get_surface_count():
+			var mat: Material = m.surface_get_material(surf)
+			if mat and "Bark" in mat.resource_name:
+				var dup: StandardMaterial3D = mat.duplicate()
+				# 暖棕色调变化（r >= g >= b，保持树皮色相，杜绝染绿）
+				var r := randf_range(0.85, 1.15)
+				var g := r * randf_range(0.78, 0.95)
+				var b := g * randf_range(0.72, 0.9)
+				dup.albedo_color = Color(r, g, b)
+				mi.set_surface_override_material(surf, dup)
 	return t
 
 
@@ -445,10 +453,10 @@ func _build_slate_path(hz: float, d: float) -> void:
 		var x := 3.0 - (i + 0.5) * 1.45
 		var s := MeshInstance3D.new()
 		var sm := BoxMesh.new()
-		sm.size = Vector3(1.25, 0.09, randf_range(0.7, 1.0))
+		sm.size = Vector3(1.25, 0.06, randf_range(0.7, 1.0))
 		sm.material = slate_mat
 		s.mesh = sm
-		s.position = Vector3(x, 0.045, hz + randf_range(-0.15, 0.15))
+		s.position = Vector3(x, 0.03, hz + randf_range(-0.15, 0.15))  # 顶面 0.06，避开路肩顶 0.09 的共面
 		s.rotation.y = randf_range(-0.06, 0.06)
 		add_child(s)
 
@@ -680,6 +688,148 @@ func _make_grass_clump(pos: Vector3, s: float) -> void:
 		mm.set_instance_transform(i, xform.scaled(Vector3(sz, sz * randf_range(1.2, 2.0), sz)))
 		var shade := randf_range(0.6, 1.15)
 		mm.set_instance_color(i, Color(shade, shade * 1.1, shade * 0.85, 1.0))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.position = pos
+	add_child(mmi)
+
+
+## 左侧树林地面：落叶层 + 泥土色块 + 高草丛 + 常规草 + 断枝 + 灌木 + 石块
+## （野外树林地面 = 枯叶层/裸土/草丛/落枝/低矮灌丛/碎石，靠路密、深处渐疏）
+func _build_left_grass() -> void:
+	# 泥土色块（PlaneMesh 默认平躺，只绕 Z 转）
+	for i in 30:
+		var x := -(2.8 + randf() * 26.0)
+		var z := randf_range(-104.0, 104.0)
+		var patch := MeshInstance3D.new()
+		var pm := PlaneMesh.new()
+		pm.size = Vector2(randf_range(1.5, 4.5), randf_range(1.5, 4.5))
+		var mat := StandardMaterial3D.new()
+		mat.albedo_texture = TextureGenScript.dirt()
+		mat.roughness = 1.0
+		pm.material = mat
+		patch.mesh = pm
+		patch.position = Vector3(x, 0.09, z)   # 抬升远离地面，避免 Z-fighting
+		patch.rotation_degrees = Vector3(0, 0, randf() * 360.0)
+		add_child(patch)
+	# 落叶层（深棕碎叶斑块）
+	for i in 40:
+		var x := -(2.8 + randf() * 28.0)
+		var z := randf_range(-104.0, 104.0)
+		var patch := MeshInstance3D.new()
+		var pm := PlaneMesh.new()
+		pm.size = Vector2(randf_range(2.0, 6.0), randf_range(2.0, 6.0))
+		var mat := StandardMaterial3D.new()
+		mat.albedo_texture = TextureGenScript.leaf_litter()
+		mat.roughness = 1.0
+		pm.material = mat
+		patch.mesh = pm
+		patch.position = Vector3(x, 0.07, z)   # 抬升远离地面，避免 Z-fighting
+		patch.rotation_degrees = Vector3(0, 0, randf() * 360.0)
+		add_child(patch)
+	# 高草丛（十字双面片，0.4-1.2m）
+	for i in 120:
+		var x := -(2.9 + pow(randf(), 1.5) * 27.0)
+		var z := randf_range(-105.0, 105.0)
+		_make_tall_grass_clump(Vector3(x, 0, z), randf_range(0.9, 1.8))
+	# 常规草簇
+	for i in 60:
+		var x := -(2.9 + pow(randf(), 1.5) * 27.0)
+		var z := randf_range(-105.0, 105.0)
+		_make_grass_clump(Vector3(x, 0, z), randf_range(0.7, 1.7))
+	# 断枝（横卧细木）
+	for i in 45:
+		var x := -(2.8 + randf() * 30.0)
+		var z := randf_range(-104.0, 104.0)
+		_make_twig(Vector3(x, 0, z))
+	# 低矮灌木丛
+	for i in 22:
+		var x := -(3.0 + randf() * 30.0)
+		var z := randf_range(-104.0, 104.0)
+		_make_bush(Vector3(x, 0, z))
+	# 碎石
+	for i in 18:
+		var x := -(2.8 + randf() * 28.0)
+		var z := randf_range(-104.0, 104.0)
+		_make_rock(Vector3(x, 0, z), randf_range(0.25, 0.6))
+
+
+## 断枝：细长圆柱横卧地面（树皮贴图）
+func _make_twig(pos: Vector3) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = TextureGenScript.bark()
+	mat.albedo_color = Color(0.7, 0.7, 0.7, 1.0)
+	mat.roughness = 1.0
+	var len := randf_range(0.4, 1.3)
+	var r := randf_range(0.015, 0.035)
+	var twig := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = r * 0.75
+	cm.bottom_radius = r
+	cm.height = len
+	cm.material = mat
+	twig.mesh = cm
+	twig.position = pos + Vector3(0, r, 0)
+	twig.rotation = Vector3(PI / 2 + randf_range(-0.3, 0.3), randf() * TAU, randf_range(-0.2, 0.2))
+	add_child(twig)
+
+
+## 低矮灌木丛：压扁球体（暗绿，夜晚剪影）
+func _make_bush(pos: Vector3) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.05 + randf() * 0.03, 0.08 + randf() * 0.04, 0.04 + randf() * 0.02)
+	mat.roughness = 1.0
+	var bush := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = randf_range(0.22, 0.45)
+	sm.height = sm.radius * randf_range(1.1, 1.5)
+	sm.material = mat
+	bush.mesh = sm
+	bush.position = pos + Vector3(0, sm.height * 0.35, 0)
+	bush.scale = Vector3(randf_range(0.8, 1.4), 0.6, randf_range(0.8, 1.4))
+	bush.rotation.y = randf() * TAU
+	add_child(bush)
+
+
+## 高草丛：十字交叉双面片草叶（单簇 30 株，高 0.4-1.2m，任何角度都有体积感）
+func _make_tall_grass_clump(pos: Vector3, s: float) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = TextureGenScript.leaf()
+	mat.albedo_color = Color(0.32, 0.42, 0.18)
+	mat.roughness = 1.0
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.vertex_color_use_as_albedo = true
+	# 十字草叶网格：两片互成 90° 的面片（高 1，宽 1，原点在根部）
+	var blade := ArrayMesh.new()
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([
+		Vector3(-0.5, 0, 0), Vector3(0.5, 0, 0), Vector3(0.5, 1, 0), Vector3(-0.5, 1, 0),
+		Vector3(0, 0, -0.5), Vector3(0, 0, 0.5), Vector3(0, 1, 0.5), Vector3(0, 1, -0.5),
+	])
+	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7])
+	arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array([
+		Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1),
+		Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1),
+	])
+	blade.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var count := 30
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = blade
+	mm.instance_count = count
+	for i in count:
+		var a := randf() * TAU
+		var r := randf() * 0.8 * s
+		var p := Vector3(cos(a) * r, randf_range(0.1, 0.4) * s, sin(a) * r)
+		var xform := Transform3D(Basis.from_euler(Vector3(randf() * 0.35, a, randf() * 0.35)), p)
+		var sz := s * randf_range(0.16, 0.34)
+		mm.set_instance_transform(i, xform.scaled(Vector3(sz, sz * randf_range(1.8, 2.6), sz)))
+		var shade := randf_range(0.85, 1.4)
+		mm.set_instance_color(i, Color(shade, shade * 1.12, shade * 0.8, 1.0))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	mmi.material_override = mat
