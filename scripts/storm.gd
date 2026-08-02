@@ -37,6 +37,7 @@ var _wetness := 0.0        # 0..1 全局雨水湿润参数 rain_wetness
 var _flash := 0.0          # 当前闪电强度
 var _next_flash_in := 0.0
 var _thunder_delay := -1.0
+var _rumble_in := 0.0              # 下一次独立远雷（无闪电）
 var _next_thunder_close := false   # 下一次雷声是否近雷（首雷用）
 var _reassign_timer := 0.0
 var _door_nudged := false
@@ -208,13 +209,14 @@ func _build_audio() -> void:
 		_eave_players.append(p)
 
 	# 5. 雷声（独立于雨声，2 个播放器轮流，远距离 3D 定位）
+	# unit_size=50：50m 内全音量，100m 约 -6dB、150m 约 -10dB，保证在雨声中清晰可闻
 	_thunder_streams = [AudioSynthScript.thunder_strike(), AudioSynthScript.thunder_rumble()]
 	for i in 2:
 		var p := AudioStreamPlayer3D.new()
 		p.bus = BUS_FX
 		p.volume_db = -80.0
 		p.max_distance = 500.0
-		p.unit_size = 25.0
+		p.unit_size = 50.0
 		add_child(p)
 		_thunder_players.append(p)
 
@@ -296,12 +298,17 @@ func _process(delta: float) -> void:
 			_do_single_flash(0.7 + randf() * 0.6)
 		_thunder_delay = randf_range(0.5, 2.5)   # 雷声在闪电后 0.5~2.5s
 
+	# 独立远雷（无闪电，14~26 秒一次）：保持雷声持续在场，且不与任何闪光同时
+	if _t >= _rumble_in:
+		_rumble_in = _t + randf_range(14.0, 26.0)
+		_play_thunder(false, true)
+
 	# 雷声倒计时（闪电之后才响，绝不与闪光同时）
 	if _thunder_delay >= 0.0:
 		_thunder_delay -= delta
 		if _thunder_delay < 0.0:
 			_thunder_delay = -1.0
-			_play_thunder(_next_thunder_close)
+			_play_thunder(_next_thunder_close, false)
 			_next_thunder_close = false
 
 
@@ -329,6 +336,8 @@ func _start_storm() -> void:
 
 	# 后续闪电计划：8~22 秒后
 	_next_flash_in = _t + randf_range(8.0, 22.0)
+	# 独立远雷计划：14~26 秒后
+	_rumble_in = _t + randf_range(14.0, 26.0)
 
 
 # ---------- 闪电 ----------
@@ -370,17 +379,24 @@ func _set_flash(v: float) -> void:
 
 
 # ---------- 雷声 ----------
-func _play_thunder(close: bool) -> void:
-	if _thunder_players.size() == 0:
+## close=近雷（首雷/闪电后）；rumble_only=独立远雷（只用滚雷音，无闪电）
+func _play_thunder(close: bool, rumble_only: bool) -> void:
+	if _thunder_players.size() == 0 or _thunder_streams.size() == 0:
 		return
 	var p: AudioStreamPlayer3D = _thunder_players[int(stats["thunders"]) % _thunder_players.size()]
 	var pl: Vector3 = _player.global_position if _player != null else Vector3.ZERO
 	var a := randf() * TAU
-	var dist := randf_range(45.0, 90.0) if close else randf_range(70.0, 150.0)
+	var dist := randf_range(45.0, 90.0) if close else randf_range(60.0, 130.0)
 	p.global_position = pl + Vector3(cos(a) * dist, randf_range(12.0, 45.0), sin(a) * dist)
-	p.stream = _thunder_streams[randi() % _thunder_streams.size()]
+	p.stream = _thunder_streams[1 if rumble_only else randi() % _thunder_streams.size()]
 	p.pitch_scale = randf_range(0.9, 1.1)
-	p.volume_db = randf_range(-16.0, -8.0) if close else randf_range(-24.0, -12.0)
+	# 音量保证在雨声（底噪约 -14dB）之上清晰可闻；unit_size=50 时 100m 衰减约 -6dB
+	if rumble_only:
+		p.volume_db = randf_range(-18.0, -11.0)
+	elif close:
+		p.volume_db = randf_range(-10.0, -4.0)
+	else:
+		p.volume_db = randf_range(-15.0, -8.0)
 	p.play()
 	stats["thunders"] = int(stats["thunders"]) + 1
 
