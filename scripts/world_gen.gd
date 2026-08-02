@@ -42,6 +42,8 @@ const HOUSE_WH := [
 var houses: Array = []           # 房屋根节点（环境事件定位用）
 var lights: Array = []           # 所有路灯灯光（阴影优化用）
 var flicker_lights: Array = []   # 坏灯（乱闪事件用）
+var leaf_wind_mats: Array = []   # 叶片风动画材质（wind.gd 逐帧更新风力）
+var trees: Array = []            # 所有树节点（3D 树叶摩擦声源定位用）
 var _t := 0.0
 
 
@@ -303,7 +305,61 @@ func _make_tree(height: float, style: int) -> Node3D:
 				var b := g * randf_range(0.72, 0.9)
 				dup.albedo_color = Color(r, g, b)
 				mi.set_surface_override_material(surf, dup)
+	# 叶片挂风动画着色器（随风抖动）
+	_apply_leaf_wind(t)
+	trees.append(t)
 	return t
+
+
+const TREE_WIND_SHADER := """shader_type spatial;
+render_mode cull_disabled;
+uniform vec4 albedo : source_color = vec4(0.1, 0.24, 0.075, 1.0);
+uniform float wind_strength : hint_range(0.0, 1.0) = 0.0;
+uniform float wind_phase : hint_range(0.0, 6.28) = 0.0;
+
+void vertex() {
+	// 每棵树相位不同（按世界位置），相邻叶片相位也错开 → 各自抖动
+	float ph = wind_phase + MODEL_MATRIX[3].x * 0.7 + MODEL_MATRIX[3].z * 1.3;
+	float h = clamp((VERTEX.y - 1.0) / 5.0, 0.0, 1.0);   // 越高摆幅越大
+	float amp = wind_strength * (0.012 + 0.05 * h);
+	float t = TIME * 2.2;
+	VERTEX.x += (sin(t + ph + VERTEX.y * 0.8 + VERTEX.z * 0.6) * 0.7 + sin(t * 1.7 + ph * 2.0) * 0.3) * amp;
+	VERTEX.z += (cos(t * 1.3 + ph + VERTEX.x * 0.5) * 0.6 + cos(t * 2.1 + ph * 1.3) * 0.4) * amp;
+}
+
+void fragment() {
+	ALBEDO = albedo.rgb;
+	ROUGHNESS = 0.6;
+}
+"""
+
+var _wind_shader: Shader
+
+
+func _leaf_wind_shader() -> Shader:
+	if _wind_shader == null:
+		_wind_shader = Shader.new()
+		_wind_shader.code = TREE_WIND_SHADER
+	return _wind_shader
+
+
+## 把树的叶片材质替换为风动画着色器（树皮不动），记录到 leaf_wind_mats 供 Wind 更新
+func _apply_leaf_wind(t: Node3D) -> void:
+	var sh := _leaf_wind_shader()
+	for mi in t.find_children("*", "MeshInstance3D", true, false):
+		var m: Mesh = mi.mesh
+		for surf in m.get_surface_count():
+			var mat: Material = m.surface_get_material(surf)
+			if mat == null or not ("Leaf" in mat.resource_name):
+				continue
+			var sm := ShaderMaterial.new()
+			sm.shader = sh
+			if mat is BaseMaterial3D:
+				sm.set_shader_parameter("albedo", (mat as BaseMaterial3D).albedo_color)
+			sm.set_shader_parameter("wind_strength", 0.0)
+			sm.set_shader_parameter("wind_phase", randf() * TAU)
+			mi.set_surface_override_material(surf, sm)
+			leaf_wind_mats.append(sm)
 
 
 func _add_trunk_collider(pos: Vector3, r: float) -> void:

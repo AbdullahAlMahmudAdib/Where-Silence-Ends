@@ -291,9 +291,9 @@ static func crickets(seed_val: int = 1102) -> AudioStreamWAV:
 	return make_stereo_wav(l, r, true)
 
 
-## 蝉鸣（真实感合成：翅膜高速点击 180-380Hz 形成"滋滋"碎响，
-## + 24-34Hz 的"知了—知了"节奏脉动，多声部错相叠加成齐鸣）
-## 全部用查表（正弦表/点击包络表/节奏包络表），避免启动冻结
+## 蝉鸣（真实感：无数只单蝉错开叠成的声墙）
+## 单只特征：快速拉起→持续数秒→戛然而止；尖亮干燥、电流/金属摩擦质感
+## （高频点击 + 少量噪声）；多只错相叠加 → 无缝隙声墙；事件跨循环环绕 → 无缝循环
 static func cicadas(seed_val: int = 1301) -> AudioStreamWAV:
 	var dur := 10.0
 	var n := int(SR * dur)
@@ -307,40 +307,118 @@ static func cicadas(seed_val: int = 1301) -> AudioStreamWAV:
 	tbl.resize(TABLE)
 	for i in TABLE:
 		tbl[i] = sin(TAU * float(i) / TABLE)
+	var NOISE := 2048
+	var nz := PackedFloat32Array()
+	nz.resize(NOISE)
+	for i in NOISE:
+		nz[i] = randf() * 2.0 - 1.0
 	var CLICK := 256
 	var clk := PackedFloat32Array()
 	clk.resize(CLICK)
 	for i in CLICK:
-		clk[i] = exp(-float(i) / CLICK * 9.0)   # 每次点击快衰减
-	var AM := 512
-	var am_t := PackedFloat32Array()
-	am_t.resize(AM)
-	for i in AM:
-		am_t[i] = pow(sin(PI * float(i) / AM), 1.6)
-	for v in 6:
-		var click_rate := 180.0 + randf() * 200.0    # 翅膜点击率 180-380Hz
-		var carrier := 4000.0 + randf() * 1500.0      # 载波 4-5.5kHz
-		var am_rate := 24.0 + randf() * 10.0          # 蝉鸣节奏 24-34Hz
+		clk[i] = exp(-float(i) / CLICK * 8.0)
+	# 单只蝉鸣事件：错开起止（任意时刻约 4-7 只在鸣）
+	var t := 0.0
+	while t < dur:
+		t += 0.30 + randf() * 0.75
+		if t >= dur:
+			break
+		var i0 := int(t * SR)
+		var call_len := 2.5 + randf() * 2.5      # 持续 2.5-5 秒
+		var attack := 0.15 + randf() * 0.25      # 快速拉起 0.15-0.4s
+		var carrier := 4600.0 + randf() * 1500.0
+		var click_rate := 160.0 + randf() * 220.0
+		var am_rate := 22.0 + randf() * 12.0
 		var pan := randf() * 2.0 - 1.0
-		var am_phase := randf() * float(AM)
+		var amp := 0.10 + randf() * 0.09
 		var cphase := 0.0
 		var click_pos := 0.0
-		for i in n:
-			var ai := (int(i * am_rate * AM) + int(am_phase)) % AM
-			var aenv := am_t[ai]
-			if aenv > 0.005:
-				click_pos += click_rate / float(SR)
-				if click_pos >= 1.0:
-					click_pos -= 1.0
-					cphase = 0.0                    # 每次点击相位重置 → 干净瞬态
-				var k := int(click_pos * CLICK)
-				var s := tbl[int(cphase / TAU * TABLE) & (TABLE - 1)] * clk[k] * aenv * 0.16
-				cphase += TAU * carrier / float(SR)
-				if cphase >= TAU:
-					cphase -= TAU
-				l[i] += s * (0.5 - pan * 0.5)
-				r[i] += s * (0.5 + pan * 0.5)
+		var n_call := int(call_len * SR)
+		var am_phase := randf() * TAU
+		for k in n_call:
+			var i := (i0 + k) % n                # 跨循环环绕写入 → 无缝
+			var tt := float(k) / SR
+			var env := 1.0
+			if tt < attack:
+				var a := tt / attack
+				env = a * a * (3.0 - 2.0 * a)     # 平滑迅速拉起
+			elif tt > call_len - 0.08:
+				env = maxf(0.0, (call_len - tt) / 0.08)   # 突然收住
+			if env <= 0.001:
+				continue
+			# 载波随拉起微微升高（"从低处拉高"）
+			var f := carrier * (0.94 + 0.06 * minf(1.0, tt / maxf(attack, 0.001)))
+			# 细碎 AM（"知知"质感）
+			var am := 0.72 + 0.28 * sin(TAU * am_rate * tt + am_phase)
+			click_pos += click_rate / float(SR)
+			if click_pos >= 1.0:
+				click_pos -= 1.0
+				cphase = 0.0
+			var kc := int(click_pos * CLICK)
+			# 点击 = 高频正弦 × 快衰减 + 少量噪声（金属/电流感）
+			var s := (tbl[int(cphase / TAU * TABLE) & (TABLE - 1)] * 0.85 + nz[int(click_pos * NOISE)] * 0.4) \
+				* clk[kc] * env * am * amp
+			cphase += TAU * f / float(SR)
+			if cphase >= TAU:
+				cphase -= TAU
+			l[i] += s * (0.5 - pan * 0.5)
+			r[i] += s * (0.5 + pan * 0.5)
 	return make_stereo_wav(l, r, true)
+
+
+## 单只蝉鸣（近处 3D 音源用）：快速拉起 → 持续 2-4 秒 → 骤停，单声道
+static func cicada_call(seed_val: int = 1401) -> AudioStreamWAV:
+	var call_len := 2.0 + randf() * 2.0
+	var attack := 0.15 + randf() * 0.25
+	var n := int(call_len * SR)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	seed(seed_val)
+	var TABLE := 1024
+	var tbl := PackedFloat32Array()
+	tbl.resize(TABLE)
+	for i in TABLE:
+		tbl[i] = sin(TAU * float(i) / TABLE)
+	var NOISE := 2048
+	var nz := PackedFloat32Array()
+	nz.resize(NOISE)
+	for i in NOISE:
+		nz[i] = randf() * 2.0 - 1.0
+	var CLICK := 256
+	var clk := PackedFloat32Array()
+	clk.resize(CLICK)
+	for i in CLICK:
+		clk[i] = exp(-float(i) / CLICK * 8.0)
+	var carrier := 4600.0 + randf() * 1400.0
+	var click_rate := 170.0 + randf() * 200.0
+	var am_rate := 22.0 + randf() * 12.0
+	var am_phase := randf() * TAU
+	var cphase := 0.0
+	var click_pos := 0.0
+	for k in n:
+		var tt := float(k) / SR
+		var env := 1.0
+		if tt < attack:
+			var a := tt / attack
+			env = a * a * (3.0 - 2.0 * a)
+		elif tt > call_len - 0.08:
+			env = maxf(0.0, (call_len - tt) / 0.08)
+		if env <= 0.001:
+			continue
+		var f := carrier * (0.94 + 0.06 * minf(1.0, tt / maxf(attack, 0.001)))
+		var am := 0.72 + 0.28 * sin(TAU * am_rate * tt + am_phase)
+		click_pos += click_rate / float(SR)
+		if click_pos >= 1.0:
+			click_pos -= 1.0
+			cphase = 0.0
+		var kc := int(click_pos * CLICK)
+		var s := (tbl[int(cphase / TAU * TABLE) & (TABLE - 1)] * 0.85 + nz[int(click_pos * NOISE)] * 0.4) \
+			* clk[kc] * env * am
+		cphase += TAU * f / float(SR)
+		if cphase >= TAU:
+			cphase -= TAU
+		out[k] = s
+	return make_wav(normalize(out, 0.5), false)
 
 
 ## UI 微响（手电开关、菜单）

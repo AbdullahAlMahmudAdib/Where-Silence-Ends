@@ -11,7 +11,10 @@ var _crickets: AudioStreamPlayer
 var _creak_far: AudioStreamPlayer3D
 var _timer: Timer
 var _world: Node
-var _cicadas: AudioStreamPlayer
+var _cicadas: AudioStreamPlayer        # 远处蝉群底噪（低音量、连绵）
+var _cicada_near: Array = []          # 近处 3D 蝉声玩家池（距离/方向/强弱随机）
+var _cicada_call: AudioStreamWAV
+var _cicada_timer: Timer
 var _trigger1_z := 0.0
 var _trigger2_z := 0.0
 var _trigger1_done := false
@@ -28,13 +31,30 @@ func _ready() -> void:
 	add_child(_crickets)
 	_crickets.play()
 
-	# 持续的蝉声铺底（走到第一盏路灯后渐隐）
+	# 远处蝉群底噪：低音量、连绵不断的声墙
 	_cicadas = AudioStreamPlayer.new()
 	_cicadas.bus = BUS
 	_cicadas.stream = AudioSynthScript.cicadas()
-	_cicadas.volume_db = -20.0
+	_cicadas.volume_db = -30.0
 	add_child(_cicadas)
 	_cicadas.play()
+
+	# 近处 3D 蝉声池：随机在玩家周围出现单只鸣叫（距离/方向/强弱不同）
+	_cicada_call = AudioSynthScript.cicada_call()
+	for i in 3:
+		var p3 := AudioStreamPlayer3D.new()
+		p3.bus = BUS
+		p3.stream = _cicada_call
+		p3.max_distance = 45.0
+		p3.unit_size = 6.0
+		p3.volume_db = -80.0
+		add_child(p3)
+		_cicada_near.append(p3)
+	_cicada_timer = Timer.new()
+	_cicada_timer.wait_time = 5.0
+	_cicada_timer.timeout.connect(_on_cicada_tick)
+	add_child(_cicada_timer)
+	_cicada_timer.start()
 
 	_creak_far = AudioStreamPlayer3D.new()
 	_creak_far.bus = "Effects"
@@ -98,6 +118,25 @@ func _on_event_tick() -> void:
 				f.flicker_boost(1.2 + randf() * 1.6)
 
 
+## 近处蝉声定时触发：随机挑一个空闲的 3D 玩家，放到玩家周围随机位置
+func _on_cicada_tick() -> void:
+	_cicada_timer.wait_time = randf_range(4.0, 10.0)
+	if _world == null:
+		return
+	var p: Node = _world.get("player")
+	if p == null:
+		return
+	for pl in _cicada_near:
+		if not pl.playing:
+			var a := randf() * TAU
+			var d := 6.0 + randf() * 14.0
+			pl.global_position = p.global_position + Vector3(cos(a) * d, randf() * 0.5, sin(a) * d)
+			pl.pitch_scale = randf_range(0.92, 1.08)
+			pl.volume_db = randf_range(-16.0, -6.0)
+			pl.play()
+			return
+
+
 ## 蝉声/蟋蟀随玩家行进触发的渐隐与断电序列
 func _process(_delta: float) -> void:
 	if _world == null:
@@ -122,9 +161,14 @@ func _stop_insects() -> void:
 	t.set_parallel(true)
 	t.tween_property(_cicadas, "volume_db", -80.0, 0.4)
 	t.tween_property(_crickets, "volume_db", -80.0, 0.4)
+	for pl in _cicada_near:
+		t.tween_property(pl, "volume_db", -80.0, 0.4)
 	t.chain().tween_callback(func() -> void:
 		_cicadas.stop()
-		_crickets.stop())
+		_crickets.stop()
+		for pl in _cicada_near:
+			pl.stop())
+	_cicada_timer.stop()
 
 
 ## 全巷路灯闪烁后熄灭

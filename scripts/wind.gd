@@ -1,55 +1,66 @@
 class_name Wind
 extends Node
-## 风声系统：三层噪声叠加（低频轰鸣 / 中频呼啸 / 高频嘶响）
-## 叠加树叶沙沙声，用慢速正弦组合模拟阵风起落，
-## 同时动画化 Ambient 总线上低通滤波的截止频率。
+## 风声系统：三层 3D 噪声叠加（低频轰鸣 30m 外 / 中频呼啸 15m / 高频嘶响 7m）
+## + 3D 树叶沙沙（5m 贴耳）+ 3D 哨声（阵风时随机方位 18-43m）。
+## 各层跟随玩家固定方向偏移 → 转身时风声在立体声场中移动，有空间深度。
+## 慢速正弦组合模拟阵风起落，同时动画化 Ambient 总线低通滤波截止频率。
 
 const BUS := "Ambient"
 
 const AudioSynthScript := preload("res://scripts/audio_synth.gd")
 
-var _players: Array[AudioStreamPlayer] = []
-var _rustle: AudioStreamPlayer
-var _whistle: AudioStreamPlayer
+var _players: Array[AudioStreamPlayer3D] = []
+var _rustle: AudioStreamPlayer3D
+var _whistle: AudioStreamPlayer3D
+var _leaf_mats: Array = []
+var _tree_rustles: Array[AudioStreamPlayer3D] = []
+var _tree_rustle_timer := 0.0
 var _t := 0.0
 var _gust := 0.4
 var _gust_smooth := 0.4
 var _lp: AudioEffectLowPassFilter
+const WIND_DIR := Vector3(6.0, 4.0, 12.0)   # 风从东北方向来（使用时归一化）
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS  # 暂停菜单时风声不断
 
-	# 三层风
+	# 三层风：距离越远越低沉（空间深度）
 	var layers := [
-		[AudioSynthScript.wind_low(), -15.0, 0.035],
-		[AudioSynthScript.wind_mid(), -18.0, 0.027],
-		[AudioSynthScript.wind_hiss(), -27.0, 0.019],
+		[AudioSynthScript.wind_low(), -15.0, 30.0],
+		[AudioSynthScript.wind_mid(), -18.0, 15.0],
+		[AudioSynthScript.wind_hiss(), -27.0, 7.0],
 	]
 	for l in layers:
-		var p := AudioStreamPlayer.new()
+		var p := AudioStreamPlayer3D.new()
 		p.bus = BUS
 		p.stream = l[0]
 		p.volume_db = -80.0
+		p.max_distance = 60.0
+		p.unit_size = l[2]   # 参考距离 = 层距离，跟随玩家保持恒定响度
 		add_child(p)
 		p.play()
 		_players.append(p)
 		p.finished.connect(_loop_restart.bind(p))
 
-	# 树叶沙沙
-	_rustle = AudioStreamPlayer.new()
+	# 树叶沙沙（近处）
+	_rustle = AudioStreamPlayer3D.new()
 	_rustle.bus = BUS
 	_rustle.stream = AudioSynthScript.rustle()
 	_rustle.volume_db = -80.0
+	_rustle.max_distance = 40.0
+	_rustle.unit_size = 5.0
 	add_child(_rustle)
 	_rustle.play()
 	_rustle.finished.connect(_loop_restart.bind(_rustle))
 
-	# 远处哨声（阵风时触发）
-	_whistle = AudioStreamPlayer.new()
+	# 哨声（阵风时触发，随机方位）
+	_whistle = AudioStreamPlayer3D.new()
 	_whistle.bus = BUS
 	_whistle.stream = AudioSynthScript.whistle_gust()
 	_whistle.volume_db = -34.0
+	_whistle.max_distance = 80.0
+	_whistle.unit_size = 10.0
 	add_child(_whistle)
 
 	var bus_idx := AudioServer.get_bus_index(BUS)
@@ -64,15 +75,58 @@ func _ready() -> void:
 		AudioServer.add_bus_effect(bus_idx, _lp)
 	_lp.cutoff_hz = 700.0
 
+	# 收集叶片风动画材质（world_gen 生成的）
+	var world: Node = get_parent().get("world")
+	if world != null:
+		_leaf_mats = world.get("leaf_wind_mats")
 
-## 触发一声远处哨音（阵风来的信号）
+	# 3D 树叶摩擦声池：循环沙沙，放到玩家最近的树上（树冠位置）
+	for i in 4:
+		var r := AudioStreamPlayer3D.new()
+		r.bus = BUS
+		r.stream = AudioSynthScript.rustle()
+		r.volume_db = -80.0
+		r.max_distance = 55.0
+		r.unit_size = 8.0
+		add_child(r)
+		r.play()
+		_tree_rustles.append(r)
+
+
+## 把 4 个树叶摩擦声源放到玩家最近的树上（树冠位置）
+func _reassign_tree_rustles() -> void:
+	var world: Node = get_parent().get("world")
+	if world == null:
+		return
+	var trees: Array = world.get("trees")
+	var p: Node3D = get_parent().get("player") as Node3D
+	if p == null or trees.size() == 0:
+		return
+	var dists: Array = []
+	for t in trees:
+		dists.append([(t.global_position - p.global_position).length_squared(), t])
+	dists.sort_custom(func(a, b): return a[0] < b[0])
+	for i in _tree_rustles.size():
+		if i >= dists.size():
+			break
+		var t: Node3D = dists[i][1]
+		var s: float = t.scale.y
+		_tree_rustles[i].global_position = t.global_position + Vector3(0, 3.0 * s, 0)
+
+
+## 触发一声远处哨音（阵风来的信号，随机方位 18-43m）
 func blow_whistle() -> void:
 	if _whistle != null and not _whistle.playing:
+		var p: Node3D = get_parent().get("player") as Node3D
+		if p != null:
+			var a := randf() * TAU
+			var d := 18.0 + randf() * 25.0
+			_whistle.global_position = p.global_position + Vector3(cos(a) * d, 3.0 + randf() * 4.0, sin(a) * d)
 		_whistle.play()
 		_whistle.volume_db = -30.0 - randf() * 6.0
 
 
-func _loop_restart(p: AudioStreamPlayer) -> void:
+func _loop_restart(p: AudioStreamPlayer3D) -> void:
 	p.play()
 
 
@@ -86,6 +140,16 @@ func _process(delta: float) -> void:
 	_gust = lerpf(_gust, target, 1.0 - exp(-delta * 2.5))
 	_gust_smooth = lerpf(_gust_smooth, _gust, 1.0 - exp(-delta * 1.2))
 
+	# 各层跟随玩家，保持固定方向偏移（转身时风声在声场中移动）
+	var p: Node3D = get_parent().get("player") as Node3D
+	if p != null:
+		var base: Vector3 = p.global_position
+		var dir := WIND_DIR.normalized()
+		_players[0].global_position = base + dir * 30.0
+		_players[1].global_position = base + dir * 15.0
+		_players[2].global_position = base + dir * 7.0
+		_rustle.global_position = base + dir * 5.0
+
 	# 各层音量随风起伏（高处风更大）
 	var lv := [-15.0 + 13.0 * _gust, -18.0 + 11.0 * _gust, -27.0 + 10.0 * pow(_gust, 1.4)]
 	for i in _players.size():
@@ -95,6 +159,18 @@ func _process(delta: float) -> void:
 
 	# 树叶沙沙：风越大越响
 	_rustle.volume_db = -22.0 + 9.0 * _gust
+
+	# 叶片随风抖动（顶点着色器风力参数）
+	for m in _leaf_mats:
+		m.set_shader_parameter("wind_strength", _gust_smooth)
+
+	# 树冠 3D 树叶摩擦声：每 1.5s 重选最近的树，音量随风起伏
+	_tree_rustle_timer += delta
+	if _tree_rustle_timer >= 1.5:
+		_tree_rustle_timer = 0.0
+		_reassign_tree_rustles()
+	for r in _tree_rustles:
+		r.volume_db = -24.0 + 9.0 * _gust_smooth
 
 	# 低通滤波随阵风打开
 	if _lp != null:
