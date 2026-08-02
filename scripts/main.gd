@@ -8,12 +8,15 @@ const PlayerScript := preload("res://scripts/player.gd")
 const WindScript := preload("res://scripts/wind.gd")
 const AmbienceScript := preload("res://scripts/ambience.gd")
 const UIScript := preload("res://scripts/ui.gd")
+const StormScript := preload("res://scripts/storm.gd")
 
 var player
 var world
 var wind
 var ambience
 var ui
+var storm
+var environment: Environment   # 后期环境（雷暴闪电时临时提曝光）
 var houses: Array = []
 var flicker_lights: Array = []
 var moon_light: DirectionalLight3D
@@ -46,6 +49,11 @@ func _ready() -> void:
 	ambience = AmbienceScript.new()
 	ambience.setup(self)
 	add_child(ambience)
+
+	# 雷暴事件（全巷断电完成后自动启动）
+	storm = StormScript.new()
+	storm.setup(self)
+	add_child(storm)
 
 	# UI
 	ui = UIScript.new()
@@ -130,6 +138,7 @@ func _setup_environment() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
+	environment = env   # 雷暴闪电时临时调曝光，用后恢复
 
 
 # ---------- 月光 ----------

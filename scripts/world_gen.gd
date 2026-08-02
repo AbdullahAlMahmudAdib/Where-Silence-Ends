@@ -44,6 +44,10 @@ var lights: Array = []           # 所有路灯灯光（阴影优化用）
 var flicker_lights: Array = []   # 坏灯（乱闪事件用）
 var leaf_wind_mats: Array = []   # 叶片风动画材质（wind.gd 逐帧更新风力）
 var trees: Array = []            # 所有树节点（3D 树叶摩擦声源定位用）
+var wet_mats: Array = []         # 湿润材质注册表：[mat, kind, base_rough, base_albedo]（雷暴系统按 rain_wetness 调整）
+var special_house: Node3D        # 红灯笼那户人家（雷暴叙事引导定位用）
+var special_door: Node3D         # 该户门口木门（阵风微开）
+var special_lantern: Node3D      # 该户红灯笼（雷暴中摇摆）
 var _t := 0.0
 
 
@@ -72,6 +76,7 @@ func _build_brick_wall(wx: float, z0: float, z1: float) -> void:
 	var mortar_mat := StandardMaterial3D.new()
 	mortar_mat.albedo_color = Color(0.16, 0.16, 0.18)
 	mortar_mat.roughness = 1.0
+	wet_mats.append([mortar_mat, "mortar", 1.0, mortar_mat.albedo_color])
 	var back := MeshInstance3D.new()
 	var back_mesh := BoxMesh.new()
 	back_mesh.size = Vector3(0.16, 1.05, z1 - z0)
@@ -80,11 +85,13 @@ func _build_brick_wall(wx: float, z0: float, z1: float) -> void:
 	back.position = Vector3(wx, 0.525, (z0 + z1) * 0.5)
 	add_child(back)
 
-	# 砖材质：青砖旧化纹理，亮度足够
-	var brick_mat := StandardMaterial3D.new()
-	brick_mat.albedo_texture = TextureGenScript.brick_face()
-	brick_mat.roughness = 0.95
-	brick_mat.albedo_color = Color(1.7, 1.7, 1.75, 1.0)
+	# 砖材质：青砖旧化纹理，亮度足够；带按世界高度的湿润着色（雷暴时只湿下部）
+	var brick_mat := ShaderMaterial.new()
+	brick_mat.shader = _wet_brick_shader()
+	brick_mat.set_shader_parameter("albedo_tex", TextureGenScript.brick_face())
+	brick_mat.set_shader_parameter("brick_color", Color(1.7, 1.7, 1.75, 1.0))
+	brick_mat.set_shader_parameter("rain_wetness", 0.0)
+	wet_mats.append([brick_mat, "brick", 0.0, Color.WHITE])
 
 	# 砖：3 层错缝顺砌（矮墙，不挡视线），每块砖凸出墙面，形成明显砖缝与明暗
 	var mm := MultiMesh.new()
@@ -130,6 +137,7 @@ func _build_brick_wall(wx: float, z0: float, z1: float) -> void:
 	var cap_mat := StandardMaterial3D.new()
 	cap_mat.albedo_color = Color(0.26, 0.25, 0.27)
 	cap_mat.roughness = 0.9
+	wet_mats.append([cap_mat, "cap", 0.9, cap_mat.albedo_color])
 	var z := z0
 	while z < z1:
 		var cap := MeshInstance3D.new()
@@ -186,6 +194,7 @@ func _build_road() -> void:
 	asphalt.albedo_color = Color(0.5, 0.53, 0.58, 1.0)  # 夜里压暗
 	asphalt.roughness = 1.0
 	asphalt.uv1_scale = Vector3(2.0, LANE_LEN * 0.38, 1.0)  # 沿巷子拉伸平铺
+	wet_mats.append([asphalt, "road", 1.0, asphalt.albedo_color])
 	var road := MeshInstance3D.new()
 	var road_mesh := BoxMesh.new()
 	road_mesh.size = Vector3(ROAD_HALF * 2, 0.16, LANE_LEN)
@@ -208,6 +217,7 @@ func _build_road() -> void:
 	dirt_mat.albedo_texture = TextureGenScript.dirt()
 	dirt_mat.roughness = 1.0
 	dirt_mat.uv1_scale = Vector3(2.0, LANE_LEN * 0.2, 1.0)
+	wet_mats.append([dirt_mat, "dirt", 1.0, dirt_mat.albedo_color])
 	for side in [-1.0, 1.0]:
 		var shoulder := MeshInstance3D.new()
 		var sh_mesh := BoxMesh.new()
@@ -362,6 +372,60 @@ func _apply_leaf_wind(t: Node3D) -> void:
 			leaf_wind_mats.append(sm)
 
 
+# ---------- 雷暴湿润：砖墙按世界高度只湿下部 ----------
+const WET_BRICK_SHADER := """shader_type spatial;
+uniform sampler2D albedo_tex : source_color;
+uniform vec4 brick_color : source_color = vec4(1.0, 1.0, 1.0, 1.0);
+uniform float rain_wetness : hint_range(0.0, 1.0) = 0.0;
+
+varying vec3 world_pos;
+
+void vertex() {
+	world_pos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec3 albedo = texture(albedo_tex, UV).rgb * brick_color.rgb;
+	// 墙高约 1.05m：只湿下部约 40%（世界 Y 越低越湿），rain_wetness=0 时与原来完全一致
+	float h = 1.0 - clamp(world_pos.y / 1.1, 0.0, 1.0);
+	float wet = rain_wetness * smoothstep(0.35, 0.95, h);
+	ALBEDO = mix(albedo, albedo * 0.78, wet);
+	ROUGHNESS = mix(0.95, 0.42, wet);
+	SPECULAR = mix(0.0, 0.5, wet);
+}
+"""
+
+var _wet_brick_shader_res: Shader
+
+
+func _wet_brick_shader() -> Shader:
+	if _wet_brick_shader_res == null:
+		_wet_brick_shader_res = Shader.new()
+		_wet_brick_shader_res.code = WET_BRICK_SHADER
+	return _wet_brick_shader_res
+
+
+## 收集房屋表面材质（非自发光）→ 湿润注册表。
+## 做法：复制一份材质挂 surface override，GLB 内原始材质原封不动（同 _make_tree 的树皮/叶片处理）。
+func _register_house_wet_materials(house: Node3D) -> void:
+	for mi in house.find_children("*", "MeshInstance3D", true, false):
+		var m: Mesh = mi.mesh
+		if m == null:
+			continue
+		for surf in m.get_surface_count():
+			var mat: Material = m.surface_get_material(surf)
+			if mat == null or not (mat is BaseMaterial3D):
+				continue
+			var bm := mat as BaseMaterial3D
+			if bm.emission_enabled:
+				continue  # 窗户/灯笼/灯泡等发光面不管
+			if bm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+				continue  # 门缝光等透明面不管
+			var dup: StandardMaterial3D = bm.duplicate()
+			mi.set_surface_override_material(surf, dup)
+			wet_mats.append([dup, "house", bm.roughness, bm.albedo_color])
+
+
 func _add_trunk_collider(pos: Vector3, r: float) -> void:
 	var sb := StaticBody3D.new()
 	sb.position = pos
@@ -394,6 +458,7 @@ func _build_houses() -> void:
 		_build_fence(hz, wh[0])        # 院前木栅栏
 		if is_special:
 			_build_special_house(house, wh)
+		_register_house_wet_materials(house)  # 房屋表面材质 → 湿润注册表（复制 override，不替换 GLB 原材质）
 
 
 ## 给 GLB 房屋的正面贴上暖光窗（夜间发光，支持呼吸式明灭）
@@ -444,6 +509,8 @@ func _build_special_house(house: Node3D, wh: Array) -> void:
 	door.rotation.y = -PI / 2.0
 	door.build_door()
 	house.add_child(door)
+	special_door = door
+	special_house = house
 
 	# 门口闪烁的灯泡（"灯丝快断"那种）
 	var flicker_light: OmniLight3D = LightFlickerScript.new()
@@ -470,6 +537,7 @@ func _build_special_house(house: Node3D, wh: Array) -> void:
 	var lantern := Node3D.new()
 	lantern.position = Vector3(front - 0.55, wall_h + roof_h * 0.4, 1.6)
 	house.add_child(lantern)
+	special_lantern = lantern
 	var lantern_mat := StandardMaterial3D.new()
 	lantern_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	lantern_mat.albedo_color = Color(1.0, 0.16, 0.1, 1.0)
@@ -505,6 +573,7 @@ func _build_slate_path(hz: float, d: float) -> void:
 	var slate_mat := StandardMaterial3D.new()
 	slate_mat.albedo_color = Color(0.4, 0.4, 0.42)
 	slate_mat.roughness = 0.95
+	wet_mats.append([slate_mat, "slate", 0.95, slate_mat.albedo_color])
 	for i in 7:
 		var x := 3.0 - (i + 0.5) * 1.45
 		var s := MeshInstance3D.new()
@@ -523,6 +592,7 @@ func _build_fence(hz: float, w: float) -> void:
 	var wood_mat := StandardMaterial3D.new()
 	wood_mat.albedo_color = Color(0.25, 0.17, 0.12)
 	wood_mat.roughness = 0.9
+	wet_mats.append([wood_mat, "fence", 0.9, wood_mat.albedo_color])
 	var half := w * 0.5 + 1.0
 	# 上下横杆两段（门洞 z ±2.6 断开）
 	for seg in [[-half, -2.6], [2.6, half]]:

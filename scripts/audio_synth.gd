@@ -421,6 +421,165 @@ static func cicada_call(seed_val: int = 1401) -> AudioStreamWAV:
 	return make_wav(normalize(out, 0.5), false)
 
 
+# ---------- 雷暴雨音效 ----------
+
+## 暴雨底噪：立体声宽频雨幕（数千雨滴汇聚的嘶嘶声墙，带缓慢涌动）
+static func rain_heavy(seed_val: int = 1501) -> AudioStreamWAV:
+	var dur := 8.0
+	var n := int(SR * dur)
+	var l := PackedFloat32Array()
+	var r := PackedFloat32Array()
+	l.resize(n)
+	r.resize(n)
+	for ch in 2:
+		var out := l if ch == 0 else r
+		var nz := white_noise(n, seed_val + ch * 17)
+		bandpass(nz, 450.0, 5200.0)
+		# 两路缓慢 LFO 叠加：雨幕"涌动"而不是死板的嘶声
+		for i in n:
+			var t := float(i) / SR
+			var mod := 0.78 + 0.22 * sin(TAU * 0.21 * t + ch * 2.4) * sin(TAU * 0.083 * t)
+			out[i] = nz[i] * mod
+	return make_stereo_wav(l, r, true)
+
+
+## 道路雨击：雨点砸在柏油/泥地上的"噼啪"高频冲击
+static func rain_road(seed_val: int = 1601) -> AudioStreamWAV:
+	var dur := 6.0
+	var n := int(SR * dur)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	seed(seed_val)
+	var t := 0.0
+	while t < dur - 0.05:
+		t += 0.015 + randf() * 0.075
+		var i0 := int(t * SR)
+		var klen := int((0.006 + randf() * 0.02) * SR)
+		var f := 700.0 + randf() * 2400.0
+		var phase := 0.0
+		for k in klen:
+			if i0 + k >= n:
+				break
+			phase += TAU * f / float(SR)
+			out[i0 + k] += sin(phase) * exp(-float(k) / float(klen) * 7.0) * (0.25 + randf() * 0.45)
+	var nz := white_noise(n, seed_val + 9)
+	bandpass(nz, 500.0, 2800.0)
+	for i in n:
+		out[i] += nz[i] * 0.4
+	return make_wav(normalize(out, 0.5), true)
+
+
+## 树冠雨声：雨打叶片的中频沙沙（更密、更软）
+static func rain_canopy(seed_val: int = 1701) -> AudioStreamWAV:
+	var n := int(SR * 6)
+	var nz := white_noise(n, seed_val)
+	bandpass(nz, 700.0, 3800.0)
+	# 叶片受击的阵发性：一阵一阵的沙沙
+	for i in n:
+		var block := int(i / float(SR) / 0.22)
+		var mod := 0.55 + 0.45 * sin(float(i) * 0.0019 + float(block) * 2.3)
+		nz[i] *= mod
+	return make_wav(normalize(nz, 0.4), true)
+
+
+## 屋檐/铁皮雨声：雨打瓦檐铁皮的清脆撞击 + 少量滴水
+static func rain_eaves(seed_val: int = 1801) -> AudioStreamWAV:
+	var dur := 6.0
+	var n := int(SR * dur)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	seed(seed_val)
+	var t := 0.0
+	while t < dur - 0.04:
+		t += 0.03 + randf() * 0.12
+		var i0 := int(t * SR)
+		var klen := int((0.004 + randf() * 0.012) * SR)
+		var f := 1800.0 + randf() * 3500.0
+		var phase := 0.0
+		for k in klen:
+			if i0 + k >= n:
+				break
+			phase += TAU * f / float(SR)
+			out[i0 + k] += sin(phase) * exp(-float(k) / float(klen) * 9.0) * (0.2 + randf() * 0.5)
+		# 滴水（低频"嗒"）
+		if randf() < 0.25:
+			var dlen := int(0.02 * SR)
+			var df := 300.0 + randf() * 500.0
+			var dph := 0.0
+			for k in dlen:
+				if i0 + k >= n:
+					break
+				dph += TAU * df / float(SR)
+				out[i0 + k] += 0.5 * sin(dph) * exp(-float(k) / float(dlen) * 4.0)
+	return make_wav(normalize(out, 0.5), true)
+
+
+## 雷声——近雷：短促低频冲击（"轰"） + 较长滚雷，共约 5 秒
+static func thunder_strike(seed_val: int = 1901) -> AudioStreamWAV:
+	var dur := 5.0
+	var n := int(SR * dur)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	seed(seed_val)
+	# 冲击：55→25Hz 下滑正弦爆音（开头的"轰"）
+	var impact_i := int(0.4 * SR)
+	var phase := 0.0
+	for i in impact_i:
+		var t := float(i) / SR
+		var f := 55.0 - 30.0 * smoothstep(0.0, 0.4, t)
+		phase += TAU * f / float(SR)
+		out[i] += 0.9 * sin(phase) * exp(-t * 5.0)
+	# 开头的碎裂声（高亢的"咔"）
+	var crk := white_noise(n, seed_val + 9)
+	highpass(crk, 2400.0)
+	for i in n:
+		var t := float(i) / SR
+		if t < 0.14:
+			out[i] += crk[i] * 0.5 * (1.0 - t / 0.14)
+	# 低频轰鸣 + 分段起伏的滚雷（先强后弱，中途再补两波）
+	var boom := white_noise(n, seed_val)
+	lowpass(boom, 90.0)
+	var rum := white_noise(n, seed_val + 5)
+	lowpass(rum, 260.0)
+	for i in n:
+		var t := float(i) / SR
+		var env := 0.0
+		env += exp(-t * 1.6) * 0.55
+		if t > 0.7:
+			var tt := t - 0.7
+			env += exp(-tt * 1.1) * 0.45 * (0.6 + 0.4 * sin(TAU * 0.7 * tt + 1.0))
+		if t > 1.9:
+			var tt := t - 1.9
+			env += exp(-tt * 0.7) * 0.35 * (0.5 + 0.5 * sin(TAU * 0.45 * tt + 2.0))
+		env *= 0.7 + 0.3 * sin(t * 47.0)  # 断裂的隆隆质感
+		out[i] += boom[i] * 0.55 * exp(-t * 1.1) + rum[i] * env
+	return make_wav(normalize(out, 0.95), false)
+
+
+## 雷声——远雷：更长的滚雷（约 7 秒），无冲击爆音，用于后续随机雷声
+static func thunder_rumble(seed_val: int = 2001) -> AudioStreamWAV:
+	var dur := 7.0
+	var n := int(SR * dur)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	seed(seed_val)
+	var rum := white_noise(n, seed_val)
+	lowpass(rum, 180.0)
+	for i in n:
+		var t := float(i) / SR
+		var env := 0.0
+		env += exp(-t * 0.9) * 0.6
+		if t > 1.2:
+			var tt := t - 1.2
+			env += exp(-tt * 0.8) * 0.5 * (0.5 + 0.5 * sin(TAU * 0.5 * tt + 2.3))
+		if t > 3.0:
+			var tt := t - 3.0
+			env += exp(-tt * 0.5) * 0.3 * (0.4 + 0.6 * sin(TAU * 0.33 * tt + 0.7))
+		env *= 0.65 + 0.35 * sin(t * 33.0)
+		out[i] += rum[i] * env
+	return make_wav(normalize(out, 0.8), false)
+
+
 ## UI 微响（手电开关、菜单）
 static func click(seed_val: int = 1203) -> AudioStreamWAV:
 	var n := int(0.06 * SR)

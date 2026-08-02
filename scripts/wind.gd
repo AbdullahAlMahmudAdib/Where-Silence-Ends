@@ -19,7 +19,15 @@ var _t := 0.0
 var _gust := 0.4
 var _gust_smooth := 0.4
 var _lp: AudioEffectLowPassFilter
+var storm_muffle := 0.0     # 雷暴前兆：压低 Ambient 低通截止（风声变闷），0=正常
+var lp_floor_boost := 0.0   # 雷暴中提高低通下限（暴雨期间风声仍保留高频透气感）
+var storm_leaf_boost := 0.0 # 雷暴中叶片摆动增幅（乘数，0=正常）
 const WIND_DIR := Vector3(6.0, 4.0, 12.0)   # 风从东北方向来（使用时归一化）
+
+
+## 当前阵风强度（0..1，平滑后），供雷暴系统联动雨线倾斜/雨声
+func gust_level() -> float:
+	return _gust_smooth
 
 
 func _ready() -> void:
@@ -160,9 +168,9 @@ func _process(delta: float) -> void:
 	# 树叶沙沙：风越大越响
 	_rustle.volume_db = -22.0 + 9.0 * _gust
 
-	# 叶片随风抖动（顶点着色器风力参数）
+	# 叶片随风抖动（顶点着色器风力参数；雷暴期间整体增幅）
 	for m in _leaf_mats:
-		m.set_shader_parameter("wind_strength", _gust_smooth)
+		m.set_shader_parameter("wind_strength", _gust_smooth * (1.0 + storm_leaf_boost))
 
 	# 树冠 3D 树叶摩擦声：每 1.5s 重选最近的树，音量随风起伏
 	_tree_rustle_timer += delta
@@ -172,6 +180,7 @@ func _process(delta: float) -> void:
 	for r in _tree_rustles:
 		r.volume_db = -24.0 + 9.0 * _gust_smooth
 
-	# 低通滤波随阵风打开
+	# 低通滤波随阵风打开（雷暴：风暴系统可压低截止变闷 / 抬高下限保透气）
 	if _lp != null:
-		_lp.cutoff_hz = lerpf(_lp.cutoff_hz, 500.0 + 2600.0 * _gust_smooth, 1.0 - exp(-delta * 1.5))
+		var lp_target := (500.0 + 2600.0 * _gust_smooth) * (1.0 - storm_muffle) + lp_floor_boost
+		_lp.cutoff_hz = lerpf(_lp.cutoff_hz, lp_target, 1.0 - exp(-delta * 1.5))

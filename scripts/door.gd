@@ -6,6 +6,7 @@ extends StaticBody3D
 const AudioSynthScript := preload("res://scripts/audio_synth.gd")
 
 var open := false
+var nudged := false  # 已被阵风吹开过一个小缝（雷暴事件）
 var prompt_text := "推开吱呀作响的木门"
 var _pivot: Node3D
 var _interior_light: OmniLight3D
@@ -88,6 +89,19 @@ func build_door() -> void:
 
 func get_prompt() -> String:
 	return prompt_text
+
+
+## 雷暴中一阵强风把门吹开一个小缝（不打断玩家交互；nudged 只触发一次）
+func nudge_open() -> void:
+	if nudged or _animating:
+		return
+	nudged = true
+	if _creak != null:
+		_creak.stream = AudioSynthScript.door_creak_open()
+		_creak.volume_db = -16.0
+		_creak.play()
+	var tw := create_tween()
+	tw.tween_property(_pivot, "rotation:y", deg_to_rad(16.0), 1.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func interact() -> void:
