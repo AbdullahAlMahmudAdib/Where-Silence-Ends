@@ -15,6 +15,10 @@ var _state_target := 1.0
 var _state_timer := 0.0
 var _boost := 0.0
 var _hum_vol := -80.0
+var _blackout := false
+var _blackout_t := 0.0
+var _off := false
+var pool_node: MeshInstance3D   # 地面光池（断电时一并熄灭）
 
 
 func _ready() -> void:
@@ -22,9 +26,31 @@ func _ready() -> void:
 	_set_energy(1.0)
 
 
+## 断电事件：快速抽搐闪烁约 2.5 秒后永久熄灭（全巷路灯联动）
+func blackout() -> void:
+	_blackout = true
+	_blackout_t = 2.5
+
+
 func _process(delta: float) -> void:
 	_t += delta
 	_boost = maxf(0.0, _boost - delta)
+	if _off:
+		return
+	if _blackout:
+		_blackout_t -= delta
+		var e := 0.0
+		if _blackout_t > 0.0:
+			if fmod(_t, 0.16) < 0.11:
+				e = _base_energy * (0.35 + 0.65 * fmod(_t * 31.0, 1.0))
+		_set_energy(e)
+		if _blackout_t <= 0.0:
+			_off = true
+			if hum_player != null:
+				_apply_hum(-80.0)
+			if pool_node != null:
+				pool_node.visible = false
+		return
 
 	if broken:
 		# 坏灯：随机状态机，偶尔整个熄灭几秒再猛地亮回
@@ -65,11 +91,15 @@ func _process(delta: float) -> void:
 
 func _set_energy(e: float) -> void:
 	light_energy = e
-	# 同步灯泡发光体
+	# 同步灯泡发光体（material_override 与 surface override 都要处理）
 	for child in get_children():
 		if child is MeshInstance3D:
-			for i in child.get_surface_override_material_count():
-				var m: Material = child.get_surface_override_material(i)
+			var mi := child as MeshInstance3D
+			var mo: Material = mi.material_override
+			if mo is BaseMaterial3D:
+				mo.emission_energy_multiplier = e
+			for i in mi.get_surface_override_material_count():
+				var m: Material = mi.get_surface_override_material(i)
 				if m is BaseMaterial3D:
 					m.emission_energy_multiplier = e
 

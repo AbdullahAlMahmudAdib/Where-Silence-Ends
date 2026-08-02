@@ -585,7 +585,7 @@ func _make_light(pos: Vector3, side: float, broken: bool, dead: bool) -> void:
 		light.hum_player = hum
 		flicker_lights.append(light)
 	else:
-		light = OmniLight3D.new()
+		light = LightFlickerScript.new()   # 正常灯也挂脚本：支持断电事件（正常呼吸逻辑不变）
 	light.light_color = Color(1.0, 0.8, 0.52)
 	light.light_energy = 1.1
 	light.omni_range = 9.0
@@ -615,6 +615,7 @@ func _make_light(pos: Vector3, side: float, broken: bool, dead: bool) -> void:
 	pool.position = Vector3(arm_sign * 1.35, 0.05, pos.z)
 	pool.rotation_degrees = Vector3(-90, 0, 0)
 	add_child(pool)
+	light.pool_node = pool   # 断电事件联动熄灭光池
 
 
 # ---------- 散落的杂物：全部程序化建模（石块、草丛、树桩、横木、干草堆、石井、石磨）----------

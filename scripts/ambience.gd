@@ -11,6 +11,11 @@ var _crickets: AudioStreamPlayer
 var _creak_far: AudioStreamPlayer3D
 var _timer: Timer
 var _world: Node
+var _cicadas: AudioStreamPlayer
+var _trigger1_z := 0.0
+var _trigger2_z := 0.0
+var _trigger1_done := false
+var _trigger2_done := false
 
 
 func _ready() -> void:
@@ -22,6 +27,14 @@ func _ready() -> void:
 	_crickets.volume_db = -27.0
 	add_child(_crickets)
 	_crickets.play()
+
+	# 持续的蝉声铺底（走到第一盏路灯后渐隐）
+	_cicadas = AudioStreamPlayer.new()
+	_cicadas.bus = BUS
+	_cicadas.stream = AudioSynthScript.cicadas()
+	_cicadas.volume_db = -20.0
+	add_child(_cicadas)
+	_cicadas.play()
 
 	_creak_far = AudioStreamPlayer3D.new()
 	_creak_far.bus = "Effects"
@@ -39,6 +52,21 @@ func _ready() -> void:
 
 func setup(world: Node) -> void:
 	_world = world
+	# 玩家从 z=88 向南走：取行进方向上前两盏灯的位置作为触发点
+	var w: Node = world.get("world") as Node
+	var lights: Array = w.get("lights") if w != null else []
+	var zs: Array = []
+	for li in lights:
+		zs.append(li.global_position.z)
+	zs.sort()
+	zs.reverse()
+	var ahead: Array = []
+	for z in zs:
+		if z < 88.0:
+			ahead.append(z)
+	if ahead.size() >= 2:
+		_trigger1_z = ahead[0]
+		_trigger2_z = ahead[1]
 
 
 func _on_event_tick() -> void:
@@ -68,3 +96,41 @@ func _on_event_tick() -> void:
 			var f = flickers[randi() % flickers.size()]
 			if f.has_method("flicker_boost"):
 				f.flicker_boost(1.2 + randf() * 1.6)
+
+
+## 蝉声/蟋蟀随玩家行进触发的渐隐与断电序列
+func _process(_delta: float) -> void:
+	if _world == null:
+		return
+	var p: Node = _world.get("player")
+	if p == null:
+		return
+	var z: float = p.global_position.z
+	if not _trigger1_done and z <= _trigger1_z:
+		# 走到第一盏路灯：蝉声立即停止，只剩微风
+		_trigger1_done = true
+		_stop_insects()
+	elif not _trigger2_done and z <= _trigger2_z:
+		# 走到第二盏路灯：全巷路灯闪烁后熄灭
+		_trigger2_done = true
+		_blackout_lights()
+
+
+## 蝉声与蟋蟀立即停止（0.4 秒极短淡出防爆音，听感为戛然而止）
+func _stop_insects() -> void:
+	var t := create_tween()
+	t.set_parallel(true)
+	t.tween_property(_cicadas, "volume_db", -80.0, 0.4)
+	t.tween_property(_crickets, "volume_db", -80.0, 0.4)
+	t.chain().tween_callback(func() -> void:
+		_cicadas.stop()
+		_crickets.stop())
+
+
+## 全巷路灯闪烁后熄灭
+func _blackout_lights() -> void:
+	var w: Node = _world.get("world") as Node
+	var lights: Array = w.get("lights") if w != null else []
+	for li in lights:
+		if li.has_method("blackout"):
+			li.blackout()

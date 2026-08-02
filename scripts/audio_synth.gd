@@ -291,6 +291,58 @@ static func crickets(seed_val: int = 1102) -> AudioStreamWAV:
 	return make_stereo_wav(l, r, true)
 
 
+## 蝉鸣（真实感合成：翅膜高速点击 180-380Hz 形成"滋滋"碎响，
+## + 24-34Hz 的"知了—知了"节奏脉动，多声部错相叠加成齐鸣）
+## 全部用查表（正弦表/点击包络表/节奏包络表），避免启动冻结
+static func cicadas(seed_val: int = 1301) -> AudioStreamWAV:
+	var dur := 10.0
+	var n := int(SR * dur)
+	var l := PackedFloat32Array()
+	var r := PackedFloat32Array()
+	l.resize(n)
+	r.resize(n)
+	seed(seed_val)
+	var TABLE := 1024
+	var tbl := PackedFloat32Array()
+	tbl.resize(TABLE)
+	for i in TABLE:
+		tbl[i] = sin(TAU * float(i) / TABLE)
+	var CLICK := 256
+	var clk := PackedFloat32Array()
+	clk.resize(CLICK)
+	for i in CLICK:
+		clk[i] = exp(-float(i) / CLICK * 9.0)   # 每次点击快衰减
+	var AM := 512
+	var am_t := PackedFloat32Array()
+	am_t.resize(AM)
+	for i in AM:
+		am_t[i] = pow(sin(PI * float(i) / AM), 1.6)
+	for v in 6:
+		var click_rate := 180.0 + randf() * 200.0    # 翅膜点击率 180-380Hz
+		var carrier := 4000.0 + randf() * 1500.0      # 载波 4-5.5kHz
+		var am_rate := 24.0 + randf() * 10.0          # 蝉鸣节奏 24-34Hz
+		var pan := randf() * 2.0 - 1.0
+		var am_phase := randf() * float(AM)
+		var cphase := 0.0
+		var click_pos := 0.0
+		for i in n:
+			var ai := (int(i * am_rate * AM) + int(am_phase)) % AM
+			var aenv := am_t[ai]
+			if aenv > 0.005:
+				click_pos += click_rate / float(SR)
+				if click_pos >= 1.0:
+					click_pos -= 1.0
+					cphase = 0.0                    # 每次点击相位重置 → 干净瞬态
+				var k := int(click_pos * CLICK)
+				var s := tbl[int(cphase / TAU * TABLE) & (TABLE - 1)] * clk[k] * aenv * 0.16
+				cphase += TAU * carrier / float(SR)
+				if cphase >= TAU:
+					cphase -= TAU
+				l[i] += s * (0.5 - pan * 0.5)
+				r[i] += s * (0.5 + pan * 0.5)
+	return make_stereo_wav(l, r, true)
+
+
 ## UI 微响（手电开关、菜单）
 static func click(seed_val: int = 1203) -> AudioStreamWAV:
 	var n := int(0.06 * SR)
