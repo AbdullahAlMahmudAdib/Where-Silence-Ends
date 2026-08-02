@@ -141,6 +141,10 @@ func _setup_moon() -> void:
 	moon_light.light_angular_distance = 1.4  # 柔和的月影
 	moon_light.shadow_enabled = true
 	moon_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	# 级联阴影边界混合 + 远景渐隐：消除跟随相机的暗带/暗块
+	moon_light.directional_shadow_blend_splits = true
+	moon_light.directional_shadow_fade_start = 0.6
+	moon_light.directional_shadow_max_distance = 60.0
 	moon_light.position = dir * 280.0
 	moon_light.look_at_from_position(moon_light.position, Vector3.ZERO, Vector3.UP)
 	add_child(moon_light)
