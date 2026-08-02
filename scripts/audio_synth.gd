@@ -514,7 +514,8 @@ static func rain_eaves(seed_val: int = 1801) -> AudioStreamWAV:
 	return make_wav(normalize(out, 0.5), true)
 
 
-## 雷声——近雷：短促低频冲击（"轰"） + 较长滚雷，共约 5 秒
+## 雷声——近雷：短促低频冲击（"轰"）+ 较长滚雷，共约 5 秒。
+## 滚雷段按目标 RMS 缩放后叠加，保证冲击之后整段持续可闻（实测校准：旧版滚雷 RMS -39dB ≈ 静音）。
 static func thunder_strike(seed_val: int = 1901) -> AudioStreamWAV:
 	var dur := 5.0
 	var n := int(SR * dur)
@@ -536,48 +537,73 @@ static func thunder_strike(seed_val: int = 1901) -> AudioStreamWAV:
 		var t := float(i) / SR
 		if t < 0.14:
 			out[i] += crk[i] * 0.5 * (1.0 - t / 0.14)
-	# 低频轰鸣 + 分段起伏的滚雷（先强后弱，中途再补两波）
+	# 低频轰鸣底
 	var boom := white_noise(n, seed_val)
 	lowpass(boom, 90.0)
-	var rum := white_noise(n, seed_val + 5)
-	lowpass(rum, 260.0)
+	for i in n:
+		var t := float(i) / SR
+		out[i] += boom[i] * 0.6 * exp(-t * 1.2)
+	# 滚雷：棕噪声低通 + 中频带通双层的断续隆隆，先合成再按 RMS 放大到可闻电平
+	var rum := brown_noise(n, seed_val + 5)
+	lowpass(rum, 220.0)
+	var rum2 := white_noise(n, seed_val + 7)
+	bandpass(rum2, 250.0, 900.0)
+	var roll := PackedFloat32Array()
+	roll.resize(n)
 	for i in n:
 		var t := float(i) / SR
 		var env := 0.0
-		env += exp(-t * 1.6) * 0.55
+		env += 0.6 * exp(-t * 0.5)
 		if t > 0.7:
 			var tt := t - 0.7
-			env += exp(-tt * 1.1) * 0.45 * (0.6 + 0.4 * sin(TAU * 0.7 * tt + 1.0))
-		if t > 1.9:
-			var tt := t - 1.9
-			env += exp(-tt * 0.7) * 0.35 * (0.5 + 0.5 * sin(TAU * 0.45 * tt + 2.0))
-		env *= 0.7 + 0.3 * sin(t * 47.0)  # 断裂的隆隆质感
-		out[i] += boom[i] * 0.55 * exp(-t * 1.1) + rum[i] * env
+			env += 0.4 * exp(-tt * 0.8) * (0.5 + 0.5 * sin(TAU * 0.55 * tt + 1.0))
+		if t > 1.8:
+			var tt := t - 1.8
+			env += 0.25 * exp(-tt * 0.55) * (0.5 + 0.5 * sin(TAU * 0.4 * tt + 2.0))
+		env *= 0.75 + 0.25 * sin(t * 47.0)   # 断裂的隆隆质感
+		roll[i] = (rum[i] * 0.9 + rum2[i] * 0.35) * env
+	# 滚雷段 RMS 缩放到 0.32（约 -10dB），确保整段明显可闻
+	var rms := 0.0
+	for i in n:
+		rms += roll[i] * roll[i]
+	rms = sqrt(rms / n)
+	var k := 0.32 / maxf(rms, 0.0001)
+	for i in n:
+		out[i] += roll[i] * k
 	return make_wav(normalize(out, 0.95), false)
 
 
-## 雷声——远雷：更长的滚雷（约 7 秒），无冲击爆音，用于后续随机雷声
+## 雷声——远雷：更长的滚雷（约 7 秒），无冲击爆音，同样按 RMS 缩放保证可闻
 static func thunder_rumble(seed_val: int = 2001) -> AudioStreamWAV:
 	var dur := 7.0
 	var n := int(SR * dur)
 	var out := PackedFloat32Array()
 	out.resize(n)
 	seed(seed_val)
-	var rum := white_noise(n, seed_val)
+	var rum := brown_noise(n, seed_val)
 	lowpass(rum, 180.0)
+	var rum2 := white_noise(n, seed_val + 3)
+	bandpass(rum2, 220.0, 800.0)
 	for i in n:
 		var t := float(i) / SR
 		var env := 0.0
-		env += exp(-t * 0.9) * 0.6
+		env += 0.55 * exp(-t * 0.7)
 		if t > 1.2:
 			var tt := t - 1.2
-			env += exp(-tt * 0.8) * 0.5 * (0.5 + 0.5 * sin(TAU * 0.5 * tt + 2.3))
+			env += 0.4 * exp(-tt * 0.6) * (0.5 + 0.5 * sin(TAU * 0.45 * tt + 2.3))
 		if t > 3.0:
 			var tt := t - 3.0
-			env += exp(-tt * 0.5) * 0.3 * (0.4 + 0.6 * sin(TAU * 0.33 * tt + 0.7))
-		env *= 0.65 + 0.35 * sin(t * 33.0)
-		out[i] += rum[i] * env
-	return make_wav(normalize(out, 0.8), false)
+			env += 0.3 * exp(-tt * 0.4) * (0.4 + 0.6 * sin(TAU * 0.33 * tt + 0.7))
+		env *= 0.7 + 0.3 * sin(t * 33.0)
+		out[i] += (rum[i] * 0.9 + rum2[i] * 0.3) * env
+	var rms := 0.0
+	for i in n:
+		rms += out[i] * out[i]
+	rms = sqrt(rms / n)
+	var k := 0.26 / maxf(rms, 0.0001)   # 约 -12dB，比近雷略轻
+	for i in n:
+		out[i] *= k
+	return make_wav(normalize(out, 0.85), false)
 
 
 ## UI 微响（手电开关、菜单）

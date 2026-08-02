@@ -380,23 +380,24 @@ func _set_flash(v: float) -> void:
 
 # ---------- 雷声 ----------
 ## close=近雷（首雷/闪电后）；rumble_only=独立远雷（只用滚雷音，无闪电）
+## 校准依据（总线实测）：雨墙 Ambient 峰值约 -16dB；雷声需峰值 -8~-3dB 才能明显浮出雨声。
+## unit_size=50 时 55m 衰减约 -0.8dB、100m 约 -6dB；近雷最小距离 55m 避开 <unit_size 的增益区。
 func _play_thunder(close: bool, rumble_only: bool) -> void:
 	if _thunder_players.size() == 0 or _thunder_streams.size() == 0:
 		return
 	var p: AudioStreamPlayer3D = _thunder_players[int(stats["thunders"]) % _thunder_players.size()]
 	var pl: Vector3 = _player.global_position if _player != null else Vector3.ZERO
 	var a := randf() * TAU
-	var dist := randf_range(45.0, 90.0) if close else randf_range(60.0, 130.0)
+	var dist := randf_range(55.0, 95.0) if close else randf_range(60.0, 130.0)
 	p.global_position = pl + Vector3(cos(a) * dist, randf_range(12.0, 45.0), sin(a) * dist)
 	p.stream = _thunder_streams[1 if rumble_only else randi() % _thunder_streams.size()]
 	p.pitch_scale = randf_range(0.9, 1.1)
-	# 音量保证在雨声（底噪约 -14dB）之上清晰可闻；unit_size=50 时 100m 衰减约 -6dB
 	if rumble_only:
-		p.volume_db = randf_range(-18.0, -11.0)
+		p.volume_db = randf_range(-8.0, -2.0)
 	elif close:
-		p.volume_db = randf_range(-10.0, -4.0)
+		p.volume_db = randf_range(-1.0, 3.0)
 	else:
-		p.volume_db = randf_range(-15.0, -8.0)
+		p.volume_db = randf_range(-5.0, -1.0)
 	p.play()
 	stats["thunders"] = int(stats["thunders"]) + 1
 
