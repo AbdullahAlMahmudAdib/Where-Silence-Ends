@@ -6,6 +6,7 @@ var main: Node
 var storm: Node
 var buddha: Node
 var player: Node3D
+var HIDE_BUDDHA := OS.get_environment("BUDDHA_HIDE") == "1"   # 可见性对比：BUDDHA_HIDE=1 时隐藏佛像拍峰值
 var _fps_sum := 0.0
 var _fps_n := 0
 var _fps_sum_forest := 0.0
@@ -84,6 +85,8 @@ func _run() -> void:
 	print("BUDDHA 观察区: z=12.5~57.5 x=±15 玩家 z=%.1f 区域内=%s" % [player.global_position.z, player.global_position.z > 12.5 and player.global_position.z < 57.5])
 
 	# 望向佛像 → REVEALED → 受控双闪（此后 FPS 采样进入"树林视角"桶）
+	if HIDE_BUDDHA:
+		broot.visible = false   # 对比用：佛像隐藏，仅保留位置用于触发
 	_looking_forest = true
 	player.look_at(broot.global_position, Vector3.UP)
 	t = 0.0
@@ -148,5 +151,11 @@ func _run() -> void:
 	_hidden_buddha = false
 
 	print("FPS_ROAD_VIEW=%.1f FPS_FOREST_REVEAL=%.1f FPS_FOREST_POST=%.1f FPS_FOREST_NO_BUDDHA=%.1f FPS_FLASH_FRAMES=%.1f" % [_fps_sum / maxf(_fps_n, 1), _fps_sum_forest / maxf(_fps_n_forest, 1), _fps_sum_post / maxf(_fps_n_post, 1), _fps_sum_nobud / maxf(_fps_n_nobud, 1), _fps_sum_flash / maxf(_fps_n_flash, 1)])
+
+	# 近景证明截图（测试专用）：相机移到佛像附近，展示代理造型与相对构图
+	player.global_position = Vector3(-95.0, 12.0, 15.0)
+	player.look_at(broot.global_position + Vector3(0, 42.0, 0), Vector3.UP)
+	await create_timer(0.4, true).timeout
+	await _shot("res://tools/buddha_proxy_closeup.png")
 	print("BUDDHA TEST DONE")
 	quit(0)

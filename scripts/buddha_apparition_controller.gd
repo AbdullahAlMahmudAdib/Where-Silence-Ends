@@ -18,7 +18,8 @@ enum State { NOT_ARMED, ARMED, REVEALED }
 
 const BUDDHA_POS := Vector3(-140.0, 0.0, 10.0)   # 左侧树林之后（左林最深约 x=-118，故取 -140）
 const BUDDHA_HEIGHT := 55.0                     # 代理总高目标约 55m（30~60m 区间）
-const LOOK_DOT_THRESHOLD := 0.45                # 视线点积阈值（初始值，可调）
+const LOOK_DOT_THRESHOLD := 0.25                # 视线点积阈值（自然左瞥即触发；原 0.45 太隐蔽）
+const FAILSAFE_SECONDS := 30.0                  # 玩家在观察区内 30s 未望佛像 → 自动触发一次（保证可见）
 const MOON_BASE := 0.45                         # 与 main.gd 月光一致
 const EXPOSURE_BASE := 0.9
 const FLASH_MULT := 8.0
@@ -33,6 +34,7 @@ var state: int = State.NOT_ARMED
 var _player_inside := false
 var _flash_in := -1.0
 var _last_dot := -1.0
+var _armed_t := 0.0   # ARMED 后经过的秒数（30s 兜底触发用）
 var _resonance: AudioStreamPlayer3D
 var buddha_root: Node3D
 var stats := {"flashes": 0}   # 验证用：佛影闪电次数（应始终为 0 或 1）
@@ -65,6 +67,8 @@ func _build_buddha() -> void:
 
 	var mesh_root := Node3D.new()
 	mesh_root.name = "BuddhaMesh"
+	# 整体加高 1.22 倍（总高约 47.5→58m），保证佛头明确高出 26~40m 树线
+	mesh_root.scale = Vector3(1.0, 1.22, 1.0)
 	buddha_root.add_child(mesh_root)
 
 	# 旧石质/风化岩质感：冷灰褐、高粗糙、低金属、无发光
@@ -141,10 +145,10 @@ func _build_area() -> void:
 	area.name = "BuddhaRevealArea"
 	var col := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(30.0, 8.0, 45.0)   # 覆盖道路 z 12.5~57.5（断电后玩家的自然活动区）
+	box.size = Vector3(40.0, 10.0, 60.0)   # 覆盖道路 z 0~60、x ±20（断电后玩家的自然活动区）
 	col.shape = box
 	area.add_child(col)
-	area.position = Vector3(0, 2.0, 35.0)
+	area.position = Vector3(0, 2.0, 30.0)
 	area.body_entered.connect(func(b: Node3D) -> void:
 		if b == _player:
 			_player_inside = true)
@@ -171,10 +175,14 @@ func _process(delta: float) -> void:
 				state = State.ARMED
 				print("[Buddha] ARMED —— 等待玩家视线望向佛像")
 		State.ARMED:
-			if _looking_at_buddha():
+			_armed_t += delta
+			if _looking_at_buddha() or _armed_t >= FAILSAFE_SECONDS:
 				_flash_in = randf_range(0.2, 0.8)
 				state = State.REVEALED
-				print("[Buddha] REVEALED —— 受控双闪将在 %.2fs 后执行" % _flash_in)
+				if _armed_t >= FAILSAFE_SECONDS:
+					print("[Buddha] REVEALED（30s 兜底，玩家未望向佛像）—— 双闪 %.2fs 后执行" % _flash_in)
+				else:
+					print("[Buddha] REVEALED（玩家望向佛像 dot=%.2f）—— 双闪 %.2fs 后执行" % [_last_dot, _flash_in])
 		State.REVEALED:
 			if _flash_in >= 0.0:
 				_flash_in -= delta
@@ -215,17 +223,17 @@ func _looking_at_buddha() -> bool:
 	return _last_dot > LOOK_DOT_THRESHOLD
 
 
-## 佛影受控双闪：第一闪 0.08s 中等 → 变暗 0.10s → 第二闪 0.20s 略强 → 恢复黑暗
+## 佛影受控双闪：第一闪 0.08s 中等 → 变暗 0.10s → 第二闪 0.20s 更强 → 恢复黑暗
 func _do_reveal_flash() -> void:
 	stats["flashes"] = int(stats["flashes"]) + 1
 	if _resonance != null:
 		_resonance.play()
 	var tw := create_tween()
-	tw.tween_callback(func(): _set_flash(0.7))
+	tw.tween_callback(func(): _set_flash(0.8))
 	tw.tween_interval(0.08)
 	tw.tween_callback(func(): _set_flash(0.0))
 	tw.tween_interval(0.10)
-	tw.tween_callback(func(): _set_flash(1.0))
+	tw.tween_callback(func(): _set_flash(1.3))
 	tw.tween_interval(0.20)
 	tw.tween_callback(func(): _set_flash(0.0))
 
