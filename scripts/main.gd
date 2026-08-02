@@ -9,6 +9,7 @@ const WindScript := preload("res://scripts/wind.gd")
 const AmbienceScript := preload("res://scripts/ambience.gd")
 const UIScript := preload("res://scripts/ui.gd")
 const StormScript := preload("res://scripts/storm.gd")
+const BuddhaApparitionScript := preload("res://scripts/buddha_apparition_controller.gd")
 
 var player
 var world
@@ -16,6 +17,7 @@ var wind
 var ambience
 var ui
 var storm
+var buddha
 var environment: Environment   # 后期环境（雷暴闪电时临时提曝光）
 var houses: Array = []
 var flicker_lights: Array = []
@@ -54,6 +56,12 @@ func _ready() -> void:
 	storm = StormScript.new()
 	storm.setup(self)
 	add_child(storm)
+
+	# 佛影事件（暴雨稳定后，玩家望向左侧树林时一次性显现）
+	buddha = BuddhaApparitionScript.new()
+	buddha.name = "BuddhaApparition"
+	buddha.setup(self)
+	add_child(buddha)
 
 	# UI
 	ui = UIScript.new()

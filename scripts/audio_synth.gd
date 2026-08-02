@@ -615,6 +615,21 @@ static func thunder_rumble(seed_val: int = 2001) -> AudioStreamWAV:
 	return make_wav(out, false)
 
 
+## 佛影低频空间共鸣：极轻、短促、难以明确辨认（不盖雷雨，无宗教旋律）
+static func buddha_resonance(seed_val: int = 2101) -> AudioStreamWAV:
+	var dur := 2.8
+	var n := int(SR * dur)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	seed(seed_val)
+	for i in n:
+		var t := float(i) / SR
+		var env := smoothstep(0.0, 0.6, t) * (1.0 - smoothstep(1.8, 2.8, t))
+		var s := 0.5 * sin(TAU * 52.0 * t) + 0.3 * sin(TAU * 55.5 * t + 1.3) + 0.2 * sin(TAU * 104.0 * t + 0.7)
+		out[i] = s * env
+	return make_wav(normalize(out, 0.45), false)
+
+
 ## UI 微响（手电开关、菜单）
 static func click(seed_val: int = 1203) -> AudioStreamWAV:
 	var n := int(0.06 * SR)
