@@ -10,6 +10,7 @@ extends Node
 const BUS_AMB := "Ambient"
 const BUS_FX := "Effects"
 const AudioSynthScript := preload("res://scripts/audio_synth.gd")
+const RainVisualScript := preload("res://scripts/rain_visual.gd")
 
 enum State { IDLE, PENDING, ACTIVE }
 
@@ -46,6 +47,7 @@ var first_flash_at := -1.0                   # 验证用：首次闪电的风暴
 
 var _rain_emitter: GPUParticles3D
 var _splash_emitter: GPUParticles3D
+var _rain_visual: Node3D    # 新雨视觉层 v2（Rain_Mid/Rain_Near/Rain_Splash/Storm_Haze_Controller）
 var _rain_bed: AudioStreamPlayer
 var _rain_road: AudioStreamPlayer3D
 var _canopy_players: Array[AudioStreamPlayer3D] = []
@@ -75,7 +77,8 @@ func setup(m: Node) -> void:
 
 
 func _ready() -> void:
-	_build_particles()
+	_build_particles()   # 旧雨系统 → RainVisual_Legacy（保持禁用，随时可重新启用）
+	_build_rain_v2()     # 新雨视觉层 v2
 	_build_audio()
 
 
@@ -83,8 +86,11 @@ func state_name() -> String:
 	return ["idle", "storm_pending", "storm_active"][state]
 
 
-# ---------- 雨水视觉 ----------
+# ---------- 雨水视觉（旧系统，保留为 RainVisual_Legacy，本轮不启用）----------
 func _build_particles() -> void:
+	var legacy := Node3D.new()
+	legacy.name = "RainVisual_Legacy"
+	add_child(legacy)
 	# 主雨线：斜向落下的细长粒子，只在玩家周围的一块盒形区域发射
 	_rain_emitter = GPUParticles3D.new()
 	var pp := ParticleProcessMaterial.new()
@@ -116,7 +122,7 @@ func _build_particles() -> void:
 	_rain_emitter.material_override = _rain_material
 	# 可见 AABB 要盖住整个下落距离（发射盒 8m + 落 40m+），否则粒子被视锥剔除
 	_rain_emitter.visibility_aabb = AABB(Vector3(-26, -50, -34), Vector3(52, 64, 68))
-	add_child(_rain_emitter)
+	legacy.add_child(_rain_emitter)
 
 	# 近地面飞溅：脚边弹起的小水珠
 	_splash_emitter = GPUParticles3D.new()
@@ -146,7 +152,15 @@ func _build_particles() -> void:
 	smat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	_splash_emitter.material_override = smat
 	_splash_emitter.visibility_aabb = AABB(Vector3(-8, -2, -8), Vector3(16, 6, 16))
-	add_child(_splash_emitter)
+	legacy.add_child(_splash_emitter)
+
+
+## 新雨视觉层 v2：独立节点，旧系统保持禁用
+func _build_rain_v2() -> void:
+	_rain_visual = RainVisualScript.new()
+	_rain_visual.name = "RainVisual_v2"
+	_rain_visual.setup(self)
+	add_child(_rain_visual)
 
 
 # ---------- 雷暴雨音效分层 ----------
@@ -232,15 +246,17 @@ func _process(delta: float) -> void:
 	# 粒子与 3D 音源跟随玩家
 	if _player != null:
 		var pl: Vector3 = _player.global_position
+		# 旧雨系统（RainVisual_Legacy）：保持定位跟随，重新启用后行为与原来一致
 		_rain_emitter.global_position = pl + Vector3(0, 14.0, 0)
 		_splash_emitter.global_position = pl + Vector3(0, 0.35, 0)
 		_rain_road.global_position = pl + Vector3(0, 0.3, 0)
-		# 阵风提高雨线倾斜：水平分量随阵风加大
 		var hscale := 0.28 + g * 0.6
 		var dir := Vector3(RAIN_WIND_H.x * hscale, -1.0, RAIN_WIND_H.z * hscale).normalized()
 		(_rain_emitter.process_material as ParticleProcessMaterial).direction = dir
-		# 雨幕透明度随雨势升起
 		_rain_material.albedo_color.a = 0.14 * _rain_level
+		# 新雨视觉层 v2（阵风与雨势由 v2 内部平滑处理）
+		_rain_visual.set_gust(g)
+		_rain_visual.set_rain_level(_rain_level)
 
 	# 音效音量：暴雨底噪/道路雨击随风与雨势起伏
 	_rain_bed.volume_db = -22.0 + 8.0 * _rain_level + 4.0 * g
@@ -300,12 +316,9 @@ func _start_storm() -> void:
 		_wind.lp_floor_boost = 1400.0
 		_wind.storm_leaf_boost = 0.8
 
-	# T=2.15：雨势在 0.35s 内从 0 直接冲到最大
+	# T=2.15：雨势在 0.35s 内从 0 直接冲到最大（v2 用 amount_ratio 渐入，不重启粒子系统）
 	var rtw := create_tween()
 	rtw.tween_property(self, "_rain_level", 1.0, 0.35).set_delay(0.15)
-	rtw.parallel().tween_callback(func() -> void:
-		_rain_emitter.emitting = true
-		_splash_emitter.emitting = true)
 
 	# T=3.0~6.0：全局雨水湿润 0 -> 1
 	create_tween().tween_property(self, "_wetness", 1.0, 3.0).set_delay(1.0)
