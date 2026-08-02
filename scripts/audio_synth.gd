@@ -515,7 +515,7 @@ static func rain_eaves(seed_val: int = 1801) -> AudioStreamWAV:
 
 
 ## 雷声——近雷：短促低频冲击（"轰"）+ 较长滚雷，共约 5 秒。
-## 滚雷段按目标 RMS 缩放后叠加，保证冲击之后整段持续可闻（实测校准：旧版滚雷 RMS -39dB ≈ 静音）。
+## 关键：先归一化冲击主体，再把滚雷按目标 RMS 叠加（避免整体归一化把滚雷再次压没）。
 static func thunder_strike(seed_val: int = 1901) -> AudioStreamWAV:
 	var dur := 5.0
 	var n := int(SR * dur)
@@ -543,7 +543,10 @@ static func thunder_strike(seed_val: int = 1901) -> AudioStreamWAV:
 	for i in n:
 		var t := float(i) / SR
 		out[i] += boom[i] * 0.6 * exp(-t * 1.2)
-	# 滚雷：棕噪声低通 + 中频带通双层的断续隆隆，先合成再按 RMS 放大到可闻电平
+	# 1) 冲击主体先归一化（峰值 0.95）
+	out = normalize(out, 0.95)
+	# 2) 滚雷：棕噪声低通 + 中频带通双层的断续隆隆；
+	#    0.15s 渐入避免与冲击同时堆叠，再按目标 RMS 叠加
 	var rum := brown_noise(n, seed_val + 5)
 	lowpass(rum, 220.0)
 	var rum2 := white_noise(n, seed_val + 7)
@@ -560,20 +563,23 @@ static func thunder_strike(seed_val: int = 1901) -> AudioStreamWAV:
 		if t > 1.8:
 			var tt := t - 1.8
 			env += 0.25 * exp(-tt * 0.55) * (0.5 + 0.5 * sin(TAU * 0.4 * tt + 2.0))
-		env *= 0.75 + 0.25 * sin(t * 47.0)   # 断裂的隆隆质感
+		env *= 0.75 + 0.25 * sin(t * 47.0)          # 断裂的隆隆质感
+		env *= smoothstep(0.0, 0.15, t)             # 渐入
 		roll[i] = (rum[i] * 0.9 + rum2[i] * 0.35) * env
-	# 滚雷段 RMS 缩放到 0.32（约 -10dB），确保整段明显可闻
 	var rms := 0.0
 	for i in n:
 		rms += roll[i] * roll[i]
 	rms = sqrt(rms / n)
-	var k := 0.32 / maxf(rms, 0.0001)
+	var k := 0.5 / maxf(rms, 0.0001)   # 滚雷段 RMS ≈ -6dB，明显压过雨墙
 	for i in n:
 		out[i] += roll[i] * k
-	return make_wav(normalize(out, 0.95), false)
+	# 3) 最终软限幅：只压超 1.0 的峰值
+	for i in n:
+		out[i] = clampf(out[i], -1.0, 1.0)
+	return make_wav(out, false)
 
 
-## 雷声——远雷：更长的滚雷（约 7 秒），无冲击爆音，同样按 RMS 缩放保证可闻
+## 雷声——远雷：更长的滚雷（约 7 秒），无冲击爆音，按目标 RMS 直接缩放
 static func thunder_rumble(seed_val: int = 2001) -> AudioStreamWAV:
 	var dur := 7.0
 	var n := int(SR * dur)
@@ -596,14 +602,17 @@ static func thunder_rumble(seed_val: int = 2001) -> AudioStreamWAV:
 			env += 0.3 * exp(-tt * 0.4) * (0.4 + 0.6 * sin(TAU * 0.33 * tt + 0.7))
 		env *= 0.7 + 0.3 * sin(t * 33.0)
 		out[i] += (rum[i] * 0.9 + rum2[i] * 0.3) * env
+	# 按目标 RMS 缩放（约 -9dB），不经过整体归一化（避免被峰值拉低）
 	var rms := 0.0
 	for i in n:
 		rms += out[i] * out[i]
 	rms = sqrt(rms / n)
-	var k := 0.26 / maxf(rms, 0.0001)   # 约 -12dB，比近雷略轻
+	var k := 0.36 / maxf(rms, 0.0001)
 	for i in n:
 		out[i] *= k
-	return make_wav(normalize(out, 0.85), false)
+	for i in n:
+		out[i] = clampf(out[i], -1.0, 1.0)
+	return make_wav(out, false)
 
 
 ## UI 微响（手电开关、菜单）

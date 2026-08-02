@@ -388,16 +388,18 @@ func _play_thunder(close: bool, rumble_only: bool) -> void:
 	var p: AudioStreamPlayer3D = _thunder_players[int(stats["thunders"]) % _thunder_players.size()]
 	var pl: Vector3 = _player.global_position if _player != null else Vector3.ZERO
 	var a := randf() * TAU
-	var dist := randf_range(55.0, 95.0) if close else randf_range(60.0, 130.0)
+	var dist := randf_range(60.0, 95.0) if close else randf_range(55.0, 100.0)
 	p.global_position = pl + Vector3(cos(a) * dist, randf_range(12.0, 45.0), sin(a) * dist)
 	p.stream = _thunder_streams[1 if rumble_only else randi() % _thunder_streams.size()]
 	p.pitch_scale = randf_range(0.9, 1.1)
+	# 电平校准（总线实测）：冲击峰值约 +4.5dB 会削波 → 近雷 0~+1.5dB、距 60m 起；
+	# 滚雷段内容 RMS -7.5dB，实测持续段比雨墙高约 +14dB，明显更响
 	if rumble_only:
-		p.volume_db = randf_range(-8.0, -2.0)
+		p.volume_db = randf_range(-1.0, 2.0)
 	elif close:
-		p.volume_db = randf_range(-1.0, 3.0)
+		p.volume_db = randf_range(0.0, 1.5)
 	else:
-		p.volume_db = randf_range(-5.0, -1.0)
+		p.volume_db = randf_range(-2.0, 1.0)
 	p.play()
 	stats["thunders"] = int(stats["thunders"]) + 1
 
