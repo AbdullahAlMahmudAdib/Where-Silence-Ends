@@ -1,0 +1,915 @@
+extends Node3D
+## 场景生成器：在运行时搭建整条乡间小巷。
+## 左侧一排树（Blender 写实 GLB），右侧中国农村民居（Blender GLB），
+## 路灯幽暗，月光与雾。
+
+const LeafSystemScript := preload("res://scripts/leaf_system.gd")
+const DoorScript := preload("res://scripts/door.gd")
+const LightFlickerScript := preload("res://scripts/light_flicker.gd")
+const WindowGlowScript := preload("res://scripts/window_glow.gd")
+const TextureGenScript := preload("res://scripts/texture_gen.gd")
+const AudioSynthScript := preload("res://scripts/audio_synth.gd")
+
+const ROAD_HALF := 1.65          # 路面半宽
+const LANE_LEN := 220.0          # 巷子全长（z 从 -110 到 +110）
+const LAMP_SPACING := 17.0
+const LAMP_X := 3.05
+
+# Blender 生成的写实树 GLB（0-3 阔叶 / 4-6 松树 / 7-9 老树）
+const TREE_GLBS := [
+	"res://assets/trees/tree_00.glb", "res://assets/trees/tree_01.glb",
+	"res://assets/trees/tree_02.glb", "res://assets/trees/tree_03.glb",
+	"res://assets/trees/tree_04.glb", "res://assets/trees/tree_05.glb",
+	"res://assets/trees/tree_06.glb", "res://assets/trees/tree_07.glb",
+	"res://assets/trees/tree_08.glb", "res://assets/trees/tree_09.glb",
+]
+## 各树变体的生成高度（米），用于按目标高度缩放
+const TREE_HEIGHTS := [10.5, 8.5, 12.0, 9.5, 11.0, 9.0, 13.0, 8.0, 9.5, 7.0]
+
+# Blender 生成的中国农村民居 GLB
+const HOUSE_GLBS := [
+	"res://assets/houses/house_00.glb", "res://assets/houses/house_01.glb",
+	"res://assets/houses/house_02.glb", "res://assets/houses/house_03.glb",
+	"res://assets/houses/house_04.glb", "res://assets/houses/house_05.glb",
+]
+## 各房屋变体的 [面宽, 进深, 层数]
+const HOUSE_WH := [
+	[12.0, 8.0, 1], [13.5, 8.5, 2], [11.5, 7.5, 1],
+	[14.0, 9.0, 2], [12.5, 8.0, 2], [11.0, 7.5, 1],
+]
+
+var houses: Array = []           # 房屋根节点（环境事件定位用）
+var lights: Array = []           # 所有路灯灯光（阴影优化用）
+var flicker_lights: Array = []   # 坏灯（乱闪事件用）
+var _t := 0.0
+
+
+func build() -> void:
+	_build_ground()
+	_build_road()
+	_build_trees()
+	_build_houses()
+	_build_boundary_walls()
+	_build_streetlights()
+	_build_scatter()
+	_build_moon()
+	var leaves: Node3D = LeafSystemScript.new()
+	add_child(leaves)
+
+
+# ---------- 两侧连续矮砖墙：每块砖独立建模摆放（MultiMesh 合并渲染），错缝顺砌 ----------
+func _build_boundary_walls() -> void:
+	_build_brick_wall(-(ROAD_HALF + 1.1), -107.0, 107.0)  # 左侧：路肩外 1.1m
+	_build_brick_wall(ROAD_HALF + 1.1, -107.0, 107.0)     # 右侧：路肩外 1.1m
+
+
+func _build_brick_wall(wx: float, z0: float, z1: float) -> void:
+	# 墙体基础：一块深色平面（灰缝底色），砖块凸出其上，砖缝由底色形成
+	var mortar_mat := StandardMaterial3D.new()
+	mortar_mat.albedo_color = Color(0.16, 0.16, 0.18)
+	mortar_mat.roughness = 1.0
+	var back := MeshInstance3D.new()
+	var back_mesh := BoxMesh.new()
+	back_mesh.size = Vector3(0.16, 1.05, z1 - z0)
+	back_mesh.material = mortar_mat
+	back.mesh = back_mesh
+	back.position = Vector3(wx, 0.525, (z0 + z1) * 0.5)
+	add_child(back)
+
+	# 砖材质：青砖旧化纹理，亮度足够
+	var brick_mat := StandardMaterial3D.new()
+	brick_mat.albedo_texture = TextureGenScript.brick_face()
+	brick_mat.roughness = 0.95
+	brick_mat.albedo_color = Color(1.7, 1.7, 1.75, 1.0)
+
+	# 砖：3 层错缝顺砌（矮墙，不挡视线），每块砖凸出墙面，形成明显砖缝与明暗
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var brick := BoxMesh.new()
+	brick.size = Vector3(0.3, 0.3, 0.7)
+	mm.mesh = brick
+	var rows := 3
+	var bricks_per := int((z1 - z0) / 0.78) + 2
+	mm.instance_count = rows * bricks_per
+	var idx := 0
+	for row in rows:
+		var y := 0.15 + row * 0.335  # 砖高 0.3，行距 0.335 → 3.5cm 灰缝
+		var off := 0.39 if row % 2 == 1 else 0.0  # 错缝半砖
+		for b in bricks_per:
+			if randf() < 0.03:
+				continue  # 缺砖豁口
+			var z := z0 - 0.39 + b * 0.78 + off
+			if z > z1 + 0.7:
+				continue
+			# 每块砖独立建模：凸出幅度（关键！形成砖缝阴影）、旋转、尺寸、颜色
+			var xform := Transform3D(
+				Basis.from_euler(Vector3(0, randf_range(-0.04, 0.04), 0)),
+				Vector3(wx + randf_range(-0.02, 0.02), y + randf_range(-0.012, 0.012), z + randf_range(-0.03, 0.03)))
+			xform = xform.scaled(Vector3(randf_range(0.9, 1.08), randf_range(0.86, 1.12), randf_range(0.85, 1.1)))
+			mm.set_instance_transform(idx, xform)
+			# 色差：明暗大范围 + 冷暖/苔藓偏色
+			var shade := randf_range(0.65, 1.4)
+			var warm := randf_range(0.9, 1.15)
+			var green := randf_range(0.85, 1.1)
+			if randf() < 0.2:
+				green *= randf_range(0.8, 1.4)  # 苔藓发绿
+			mm.set_instance_color(idx, Color(shade, shade * green, shade * warm, 1.0))
+			idx += 1
+	mm.instance_count = idx
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = brick_mat
+	add_child(mmi)
+
+	# 墙顶压顶石（整石条，微暗）
+	var cap_mat := StandardMaterial3D.new()
+	cap_mat.albedo_color = Color(0.26, 0.25, 0.27)
+	cap_mat.roughness = 0.9
+	var z := z0
+	while z < z1:
+		var cap := MeshInstance3D.new()
+		var cm := BoxMesh.new()
+		cm.size = Vector3(0.42, 0.13, 3.2)
+		cm.material = cap_mat
+		cap.mesh = cm
+		cap.position = Vector3(wx + randf_range(-0.01, 0.01), 1.05, z + 1.6)
+		cap.rotation.y = randf_range(-0.01, 0.01)
+		add_child(cap)
+		z += 3.2
+
+	# 一条连续碰撞体（保证全程无缺口）
+	var sb := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(0.8, 1.2, z1 - z0)
+	col.shape = shape
+	col.position = Vector3(wx, 0.6, (z0 + z1) * 0.5)
+	sb.add_child(col)
+	add_child(sb)
+
+
+# ---------- 地面 ----------
+func _build_ground() -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = TextureGenScript.grass()
+	mat.albedo_color = Color(0.75, 0.8, 0.78, 1.0)
+	mat.roughness = 1.0
+	var plane := MeshInstance3D.new()
+	var plane_mesh := PlaneMesh.new()
+	plane_mesh.size = Vector2(520, 520)
+	plane_mesh.material = mat
+	plane.mesh = plane_mesh
+	add_child(plane)
+	# 地面碰撞
+	var sb := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(520, 1, 520)
+	col.shape = shape
+	col.position = Vector3(0, -0.5, 0)
+	sb.add_child(col)
+	add_child(sb)
+
+
+# ---------- 路面与路肩 ----------
+func _build_road() -> void:
+	# 柏油路
+	var asphalt := StandardMaterial3D.new()
+	asphalt.albedo_texture = load("res://assets/textures/asphalt_diff.jpg")
+	asphalt.roughness_texture = load("res://assets/textures/asphalt_rough.jpg")
+	asphalt.normal_texture = load("res://assets/textures/asphalt_normal.jpg")
+	asphalt.albedo_color = Color(0.5, 0.53, 0.58, 1.0)  # 夜里压暗
+	asphalt.roughness = 1.0
+	asphalt.uv1_scale = Vector3(2.0, LANE_LEN * 0.38, 1.0)  # 沿巷子拉伸平铺
+	var road := MeshInstance3D.new()
+	var road_mesh := BoxMesh.new()
+	road_mesh.size = Vector3(ROAD_HALF * 2, 0.16, LANE_LEN)
+	road_mesh.material = asphalt
+	road.mesh = road_mesh
+	road.position = Vector3(0, 0.08, 0)
+	add_child(road)
+	# 路碰撞（顶面与路面视觉一致，不形成爬不上去的台阶）
+	var sb := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(ROAD_HALF * 2, 0.16, LANE_LEN)
+	col.shape = shape
+	col.position = Vector3(0, 0.08, 0)
+	sb.add_child(col)
+	add_child(sb)
+
+	# 两侧泥土路肩（带碰撞：高度低于路面，玩家可以自由走上走下）
+	var dirt_mat := StandardMaterial3D.new()
+	dirt_mat.albedo_texture = TextureGenScript.dirt()
+	dirt_mat.roughness = 1.0
+	dirt_mat.uv1_scale = Vector3(2.0, LANE_LEN * 0.2, 1.0)
+	for side in [-1.0, 1.0]:
+		var shoulder := MeshInstance3D.new()
+		var sh_mesh := BoxMesh.new()
+		sh_mesh.size = Vector3(1.5, 0.1, LANE_LEN)
+		sh_mesh.material = dirt_mat
+		shoulder.mesh = sh_mesh
+		shoulder.position = Vector3(side * (ROAD_HALF + 0.75), 0.04, 0)
+		add_child(shoulder)
+		var sh_sb := StaticBody3D.new()
+		var sh_col := CollisionShape3D.new()
+		var sh_shape := BoxShape3D.new()
+		sh_shape.size = Vector3(1.5, 0.18, LANE_LEN)
+		sh_col.shape = sh_shape
+		sh_col.position = Vector3(side * (ROAD_HALF + 0.75), 0.09, 0)
+		sh_sb.add_child(sh_col)
+		add_child(sh_sb)
+
+
+# ---------- 树：左侧一片树林 + 右侧树墙 + 地平线林带（Blender 写实 GLB）----------
+func _build_trees() -> void:
+	# 行道树：紧贴路肩的一排大树（范围收在石墙之内）
+	var z := -LANE_LEN * 0.5 + 3.0
+	var i := 0
+	while z < LANE_LEN * 0.5 - 4.0:
+		var h := randf_range(8.0, 13.0)
+		var t: Node3D = _make_tree(h, i % 3)
+		t.position = Vector3(-(ROAD_HALF + 3.4) - randf_range(0.0, 2.4), 0, z + randf_range(-1.2, 1.2))  # 在石墙之后
+		t.rotation.y = randf() * TAU
+		add_child(t)
+		_add_trunk_collider(t.position, h * 0.1)
+		i += 1
+		z += randf_range(3.6, 5.2)  # 加密：树与树之间不留能钻过去的缝
+
+	# 左侧：整片树林，从行道树后铺到雾深处（靠路边密、深处渐疏）
+	_build_left_forest()
+
+	# 右侧深处的树墙（避开放大的房屋区）
+	var n := 0
+	while n < 40:
+		var h := randf_range(13.0, 24.0)
+		var t: Node3D = _make_tree(h, randi() % 3)
+		var dx: float = 30.0 + randf_range(0.0, 22.0)
+		t.position = Vector3(dx, 0, randf_range(-LANE_LEN * 0.55, LANE_LEN * 0.55))
+		t.rotation.y = randf() * TAU
+		add_child(t)
+		n += 1
+
+	# 更远处的地平线林带（巨大剪影，隐入雾中）
+	for k in 24:
+		var t: Node3D = _make_tree(randf_range(20.0, 40.0), randi() % 3)
+		var side := 1.0 if randf() < 0.5 else -1.0
+		t.position = Vector3(side * randf_range(34.0, 95.0), 0, randf_range(-170.0, 170.0))
+		add_child(t)
+
+
+## 左侧树林：从墙后整片铺开，密度随深度衰减（路边最密）；
+## 以阔叶冠层大树为主，混入松树与老树，树型随机旋转
+func _build_left_forest() -> void:
+	for k in 300:
+		var x := -8.0 - pow(randf(), 1.6) * 110.0  # 越深越稀疏
+		var z := randf_range(-LANE_LEN * 0.55, LANE_LEN * 0.55)
+		var roll := randf()
+		var style := 0
+		var h: float
+		if roll < 0.55:
+			style = 0  # 阔叶冠层
+			h = randf_range(14.0, 26.0)
+		elif roll < 0.85:
+			style = 1  # 松树
+			h = randf_range(11.0, 22.0)
+		else:
+			style = 2  # 老树
+			h = randf_range(9.0, 18.0)
+		var t: Node3D = _make_tree(h, style)
+		t.position = Vector3(x, 0, z)
+		t.rotation.y = randf() * TAU
+		add_child(t)
+
+
+## 生成一棵树：从 Blender GLB 资产中随机选一棵，缩放到目标高度
+func _make_tree(height: float, style: int) -> Node3D:
+	var idx := 0
+	if style == 0:
+		idx = randi() % 4
+	elif style == 1:
+		idx = 4 + randi() % 3
+	else:
+		idx = 7 + randi() % 3
+	var t: Node3D = load(TREE_GLBS[idx]).instantiate()
+	var s: float = height / TREE_HEIGHTS[idx] * randf_range(0.88, 1.12)
+	t.scale = Vector3.ONE * s
+	return t
+
+
+func _add_trunk_collider(pos: Vector3, r: float) -> void:
+	var sb := StaticBody3D.new()
+	sb.position = pos
+	var col := CollisionShape3D.new()
+	var shape := CylinderShape3D.new()
+	shape.radius = maxf(r, 0.4)
+	shape.height = 3.5
+	col.shape = shape
+	col.position = Vector3(0, shape.height * 0.5, 0)
+	sb.add_child(col)
+	add_child(sb)
+
+
+# ---------- 右侧房屋：Blender 生成的中国农村民居 GLB ----------
+func _build_houses() -> void:
+	var house_zs := [-86.0, -58.0, -30.0, -2.0, 26.0, 54.0, 82.0]
+	var special_idx := 3  # 中间那户是最"特别"的
+	for idx in house_zs.size():
+		var hz: float = house_zs[idx]
+		var is_special := idx == special_idx
+		var hidx := 1 if is_special else randi() % HOUSE_GLBS.size()  # 特别户固定用两层青砖
+		var house: Node3D = load(HOUSE_GLBS[hidx]).instantiate()
+		house.position = Vector3(14.5 + randf_range(0.0, 2.0), 0, hz)
+		add_child(house)
+		houses.append(house)
+		var wh: Array = HOUSE_WH[hidx]
+		_add_house_collider_box(house, Vector3(wh[1] + 1.2, wh[2] * 3.3 + 2.8, wh[0] + 1.8))
+		_add_window_glows(house, wh, is_special)  # 夜里窗户暖光
+		_build_slate_path(hz, wh[1])   # 门前石板路
+		_build_fence(hz, wh[0])        # 院前木栅栏
+		if is_special:
+			_build_special_house(house, wh)
+
+
+## 给 GLB 房屋的正面贴上暖光窗（夜间发光，支持呼吸式明灭）
+func _add_window_glows(house: Node3D, wh: Array, is_special: bool) -> void:
+	var w: float = wh[0]
+	var d: float = wh[1]
+	var floors: int = wh[2]
+	var front := -d * 0.5 - 0.16
+	var win_zs := [w * 0.28, -w * 0.28]
+	var wi := 0
+	for fl in floors:
+		var wy := fl * 3.3 + 1.8
+		for wz in win_zs:
+			var q := MeshInstance3D.new()
+			var qm := PlaneMesh.new()
+			qm.size = Vector2(1.15, 1.35)
+			var mat := StandardMaterial3D.new()
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mat.albedo_color = Color(1.0, 0.72, 0.42, 0.95)
+			mat.emission_enabled = true
+			mat.emission = Color(1.0, 0.68, 0.34)
+			mat.emission_energy_multiplier = randf_range(0.9, 1.4)
+			qm.material = mat
+			q.mesh = qm
+			q.position = Vector3(front, wy, wz)
+			q.rotation.y = -PI / 2.0  # 面向 -x（朝路）
+			house.add_child(q)
+			var glow: Node3D = WindowGlowScript.new()
+			glow.mat = mat
+			glow.flicker = is_special and fl == 0 and wi == 0
+			house.add_child(glow)
+			wi += 1
+
+
+# ---------- 特别的那户人家（红灯笼 + 可开木门 + 门口闪灯）----------
+func _build_special_house(house: Node3D, wh: Array) -> void:
+	var w: float = wh[0]
+	var d: float = wh[1]
+	var floors: int = wh[2]
+	var wall_h := floors * 3.3
+	var roof_h := 2.0 + w * 0.09
+	var front := -d * 0.5
+
+	# 门口木门（可开合，吱呀作响）
+	var door: StaticBody3D = DoorScript.new()
+	door.position = Vector3(front - 0.15, 0, 0)
+	door.rotation.y = -PI / 2.0
+	door.build_door()
+	house.add_child(door)
+
+	# 门口闪烁的灯泡（"灯丝快断"那种）
+	var flicker_light: OmniLight3D = LightFlickerScript.new()
+	flicker_light.broken = true
+	flicker_light.light_color = Color(1.0, 0.8, 0.5)
+	flicker_light.light_energy = 0.9
+	flicker_light.omni_range = 6.0
+	flicker_light.position = Vector3(front - 1.0, wall_h * 0.55, -1.2)
+	flicker_light.set_meta("always_shadow", true)
+	house.add_child(flicker_light)
+	var hum := AudioStreamPlayer3D.new()
+	hum.bus = "Effects"
+	hum.stream = AudioSynth.lamp_hum()
+	hum.max_distance = 20.0
+	hum.unit_size = 3.0
+	hum.volume_db = -80.0
+	flicker_light.add_child(hum)
+	flicker_light.hum_player = hum
+	hum.play.call_deferred()  # 房屋可能还没入树，延迟到入树后播放
+	lights.append(flicker_light)
+	flicker_lights.append(flicker_light)
+
+	# 房檐下挂一盏红灯笼
+	var lantern := Node3D.new()
+	lantern.position = Vector3(front - 0.55, wall_h + roof_h * 0.4, 1.6)
+	house.add_child(lantern)
+	var lantern_mat := StandardMaterial3D.new()
+	lantern_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lantern_mat.albedo_color = Color(1.0, 0.16, 0.1, 1.0)
+	lantern_mat.emission_enabled = true
+	lantern_mat.emission = Color(1.0, 0.1, 0.05)
+	lantern_mat.emission_energy_multiplier = 1.6
+	var body := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.24
+	sphere.height = 0.5
+	body.mesh = sphere
+	body.material_override = lantern_mat
+	body.position = Vector3(0, -0.28, 0)
+	lantern.add_child(body)
+	var cap := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.16
+	cyl.bottom_radius = 0.2
+	cyl.height = 0.08
+	cap.mesh = cyl
+	cap.position = Vector3(0, -0.02, 0)
+	lantern.add_child(cap)
+	var lantern_light := OmniLight3D.new()
+	lantern_light.light_color = Color(1.0, 0.2, 0.12)
+	lantern_light.light_energy = 0.55
+	lantern_light.omni_range = 3.2
+	lantern_light.position = Vector3(0, -0.3, 0)
+	lantern.add_child(lantern_light)
+
+
+## 门前石板路（几块石板从门口铺到墙边）
+func _build_slate_path(hz: float, d: float) -> void:
+	var slate_mat := StandardMaterial3D.new()
+	slate_mat.albedo_color = Color(0.4, 0.4, 0.42)
+	slate_mat.roughness = 0.95
+	for i in 7:
+		var x := 3.0 - (i + 0.5) * 1.45
+		var s := MeshInstance3D.new()
+		var sm := BoxMesh.new()
+		sm.size = Vector3(1.25, 0.09, randf_range(0.7, 1.0))
+		sm.material = slate_mat
+		s.mesh = sm
+		s.position = Vector3(x, 0.045, hz + randf_range(-0.15, 0.15))
+		s.rotation.y = randf_range(-0.06, 0.06)
+		add_child(s)
+
+
+## 院前木栅栏（横杆 + 竖杆，门洞留空）
+func _build_fence(hz: float, w: float) -> void:
+	var fence_x := 3.7
+	var wood_mat := StandardMaterial3D.new()
+	wood_mat.albedo_color = Color(0.25, 0.17, 0.12)
+	wood_mat.roughness = 0.9
+	var half := w * 0.5 + 1.0
+	# 上下横杆两段（门洞 z ±2.6 断开）
+	for seg in [[-half, -2.6], [2.6, half]]:
+		var z0: float = hz + seg[0]
+		var z1: float = hz + seg[1]
+		for y in [0.35, 0.85]:
+			var rail := MeshInstance3D.new()
+			var rm := BoxMesh.new()
+			rm.size = Vector3(0.07, 0.07, z1 - z0)
+			rm.material = wood_mat
+			rail.mesh = rm
+			rail.position = Vector3(fence_x, y, (z0 + z1) * 0.5)
+			add_child(rail)
+		# 竖杆
+		var n := int((z1 - z0) / 0.9)
+		for i in n:
+			var post := MeshInstance3D.new()
+			var pm := BoxMesh.new()
+			pm.size = Vector3(0.06, 1.0, 0.06)
+			pm.material = wood_mat
+			post.mesh = pm
+			post.position = Vector3(fence_x, 0.5, z0 + 0.45 + i * 0.9)
+			add_child(post)
+
+
+# ---------- 路灯 ----------
+func _build_streetlights() -> void:
+	var n := int(LANE_LEN / LAMP_SPACING) + 1
+	for i in n:
+		var z := LANE_LEN * 0.5 - i * LAMP_SPACING
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var broken := i == 4 or i == 9
+		var dead := i == 7
+		_make_light(Vector3(side * LAMP_X, 0, z), side, broken, dead)
+
+
+func _make_light(pos: Vector3, side: float, broken: bool, dead: bool) -> void:
+	var arm_sign := -side  # 灯臂伸向路面方向
+	var pole_mat := StandardMaterial3D.new()
+	pole_mat.albedo_color = Color(0.09, 0.11, 0.14)
+	pole_mat.roughness = 0.55
+	pole_mat.metallic = 0.4
+
+	var pole := MeshInstance3D.new()
+	var pm := CylinderMesh.new()
+	pm.top_radius = 0.055
+	pm.bottom_radius = 0.085
+	pm.height = 4.7
+	pole.mesh = pm
+	pole.material_override = pole_mat
+	pole.position = pos + Vector3(0, 2.35, 0)
+	add_child(pole)
+
+	var arm := MeshInstance3D.new()
+	var am := BoxMesh.new()
+	am.size = Vector3(1.25, 0.07, 0.07)
+	arm.mesh = am
+	arm.material_override = pole_mat
+	arm.position = pos + Vector3(arm_sign * 0.62, 4.42, 0)
+	add_child(arm)
+
+	var head := MeshInstance3D.new()
+	var hm := BoxMesh.new()
+	hm.size = Vector3(0.34, 0.13, 0.2)
+	head.mesh = hm
+	head.material_override = pole_mat
+	head.position = pos + Vector3(arm_sign * 1.28, 4.5, 0)
+	add_child(head)
+
+	var bulb_pos := pos + Vector3(arm_sign * 1.22, 4.4, 0)
+	var bulb := MeshInstance3D.new()
+	var bm := SphereMesh.new()
+	bm.radius = 0.075
+	bm.height = 0.15
+	var bulb_mat := StandardMaterial3D.new()
+	bulb_mat.emission_enabled = true
+	if dead:
+		bulb_mat.emission = Color(0.2, 0.2, 0.22)
+		bulb_mat.emission_energy_multiplier = 0.4
+	else:
+		bulb_mat.emission = Color(1.0, 0.82, 0.55)
+		bulb_mat.emission_energy_multiplier = 2.6
+	bm.material = bulb_mat
+	bulb.mesh = bm
+	bulb.material_override = bulb_mat
+	bulb.position = bulb_pos
+	add_child(bulb)
+
+	# 路灯杆碰撞
+	var sb := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	var shape := CylinderShape3D.new()
+	shape.radius = 0.13
+	shape.height = 4.7
+	col.shape = shape
+	col.position = pos + Vector3(0, 2.35, 0)
+	sb.add_child(col)
+	add_child(sb)
+
+	if dead:
+		return
+
+	# 灯光（坏灯直接用 LightFlicker 构建）
+	var light
+	if broken:
+		light = LightFlickerScript.new()
+		light.broken = true
+		light.set_meta("always_shadow", true)
+		var hum := AudioStreamPlayer3D.new()
+		hum.bus = "Effects"
+		hum.stream = AudioSynthScript.lamp_hum()
+		hum.max_distance = 22.0
+		hum.unit_size = 3.5
+		hum.volume_db = -80.0
+		light.add_child(hum)
+		light.hum_player = hum
+		flicker_lights.append(light)
+	else:
+		light = OmniLight3D.new()
+	light.light_color = Color(1.0, 0.8, 0.52)
+	light.light_energy = 1.1
+	light.omni_range = 9.0
+	light.omni_attenuation = 0.9
+	light.position = bulb_pos + Vector3(0, 0.15, 0)
+	add_child(light)
+	# 坏灯的嗡鸣此时才可播放（节点已在树内）
+	if broken and light.hum_player != null:
+		light.hum_player.play()
+	# 灯泡发光体挂到灯下，坏灯的明灭会带动它
+	bulb.get_parent().remove_child(bulb)
+	light.add_child(bulb)
+	bulb.position = Vector3(0, -0.15, 0)
+	lights.append(light)
+
+	# 地面光池
+	var pool := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(5.0, 5.0)
+	var pool_mat := StandardMaterial3D.new()
+	pool_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pool_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pool_mat.albedo_texture = TextureGenScript.light_pool()
+	pool_mat.albedo_color = Color(1.0, 0.75, 0.5, 1.0)
+	qm.material = pool_mat
+	pool.mesh = qm
+	pool.position = Vector3(arm_sign * 1.35, 0.05, pos.z)
+	pool.rotation_degrees = Vector3(-90, 0, 0)
+	add_child(pool)
+
+
+# ---------- 散落的杂物：全部程序化建模（石块、草丛、树桩、横木、干草堆、石井、石磨）----------
+func _build_scatter() -> void:
+	for i in 26:
+		var side := 1.0 if randf() < 0.5 else -1.0
+		_make_rock(Vector3(side * randf_range(3.4, 20.0), 0, randf_range(-104.0, 104.0)), randf_range(0.35, 1.1))
+	for i in 16:
+		var side := 1.0 if randf() < 0.5 else -1.0
+		_make_grass_clump(Vector3(side * randf_range(3.2, 12.0), 0, randf_range(-104.0, 104.0)), randf_range(0.8, 1.6))
+	for i in 7:
+		_make_stump(Vector3(randf_range(-20.0, 20.0), 0, randf_range(-100.0, 100.0)))
+	for i in 5:
+		_make_log(Vector3(randf_range(-18.0, 18.0), 0, randf_range(-100.0, 100.0)))
+	for i in 2:
+		_make_haystack(Vector3(4.5 + i * 14.0, 0, -18.0 + i * 47.0), randf_range(0.9, 1.3))
+	# 石井（右侧墙边，村里常见的）
+	_build_well(Vector3(3.4, 0, 12.0))
+	# 石磨（左侧墙边）
+	_build_millstone(Vector3(-3.4, 0, -58.0))
+
+
+## 石块：不规则盒子 + 圆石混合堆叠
+func _make_rock(pos: Vector3, s: float) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.3 + randf() * 0.05, 0.3 + randf() * 0.05, 0.31 + randf() * 0.05)
+	mat.roughness = 1.0
+	for k in 3:
+		var mi := MeshInstance3D.new()
+		var mesh: Mesh
+		var bs := Vector3(s * randf_range(0.5, 1.1), s * randf_range(0.4, 0.8), s * randf_range(0.5, 1.1))
+		if k == 0:
+			var bm := BoxMesh.new()
+			bm.size = bs
+			mesh = bm
+		else:
+			var sm := SphereMesh.new()
+			sm.radius = bs.x * 0.5
+			sm.height = bs.y
+			mesh = sm
+		mi.mesh = mesh
+		mi.material_override = mat
+		mi.position = pos + Vector3(randf_range(-0.3, 0.3) * s, bs.y * 0.5 * (0.4 + 0.3 * float(k)), randf_range(-0.3, 0.3) * s)
+		mi.rotation = Vector3(randf_range(-0.25, 0.25), randf() * TAU, randf_range(-0.25, 0.25))
+		add_child(mi)
+
+
+## 草丛：一小簇叶子面片
+func _make_grass_clump(pos: Vector3, s: float) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = TextureGenScript.leaf()
+	mat.albedo_color = Color(0.22, 0.32, 0.15)
+	mat.roughness = 1.0
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.vertex_color_use_as_albedo = true
+	var count := 22
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.0, 1.0)
+	mm.mesh = quad
+	mm.instance_count = count
+	for i in count:
+		var a := randf() * TAU
+		var r := randf() * 0.55 * s
+		var p := Vector3(cos(a) * r, randf_range(0.06, 0.22) * s, sin(a) * r)
+		var xform := Transform3D(Basis.from_euler(Vector3(randf() * 0.5, a, randf() * 0.5)), p)
+		var sz := s * randf_range(0.09, 0.18)
+		mm.set_instance_transform(i, xform.scaled(Vector3(sz, sz * randf_range(1.2, 2.0), sz)))
+		var shade := randf_range(0.6, 1.15)
+		mm.set_instance_color(i, Color(shade, shade * 1.1, shade * 0.85, 1.0))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.position = pos
+	add_child(mmi)
+
+
+## 树桩
+func _make_stump(pos: Vector3) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = TextureGenScript.bark()
+	mat.albedo_color = Color(0.85, 0.85, 0.85, 1.0)
+	mat.roughness = 1.0
+	var r := randf_range(0.22, 0.38)
+	var h := randf_range(0.35, 0.6)
+	var stump := MeshInstance3D.new()
+	var sm := CylinderMesh.new()
+	sm.top_radius = r * 0.85
+	sm.bottom_radius = r
+	sm.height = h
+	sm.material = mat
+	stump.mesh = sm
+	stump.position = pos + Vector3(0, h * 0.5, 0)
+	add_child(stump)
+	# 锯面（浅色）
+	var top := MeshInstance3D.new()
+	var tm := CylinderMesh.new()
+	tm.top_radius = r * 0.8
+	tm.bottom_radius = r * 0.8
+	tm.height = 0.04
+	var top_mat := StandardMaterial3D.new()
+	top_mat.albedo_color = Color(0.42, 0.36, 0.28)
+	top_mat.roughness = 1.0
+	tm.material = top_mat
+	top.mesh = tm
+	top.position = pos + Vector3(0, h + 0.02, 0)
+	add_child(top)
+
+
+## 横倒的木头
+func _make_log(pos: Vector3) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = TextureGenScript.bark()
+	mat.albedo_color = Color(0.85, 0.85, 0.85, 1.0)
+	mat.roughness = 1.0
+	var len := randf_range(1.8, 3.0)
+	var log := MeshInstance3D.new()
+	var lm := CylinderMesh.new()
+	lm.top_radius = randf_range(0.1, 0.15)
+	lm.bottom_radius = randf_range(0.12, 0.18)
+	lm.height = len
+	lm.material = mat
+	log.mesh = lm
+	log.position = pos + Vector3(0, 0.15, 0)
+	log.rotation.z = PI / 2.0 + randf_range(-0.05, 0.05)
+	log.rotation.y = randf() * TAU
+	add_child(log)
+
+
+## 干草堆（麦垛）
+func _make_haystack(pos: Vector3, s: float) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.24, 0.2, 0.13)
+	mat.roughness = 1.0
+	var body := MeshInstance3D.new()
+	var bm := CylinderMesh.new()
+	bm.top_radius = 0.55 * s
+	bm.bottom_radius = 1.05 * s
+	bm.height = 1.3 * s
+	bm.material = mat
+	body.mesh = bm
+	body.position = pos + Vector3(0, 0.65 * s, 0)
+	add_child(body)
+	var top := MeshInstance3D.new()
+	var tm := SphereMesh.new()
+	tm.radius = 0.6 * s
+	tm.height = 0.7 * s
+	tm.material = mat
+	top.mesh = tm
+	top.position = pos + Vector3(0, 1.25 * s, 0)
+	add_child(top)
+
+
+## 石井：井台 + 井架 + 茅草顶 + 水桶
+func _build_well(pos: Vector3) -> void:
+	var stone_mat := StandardMaterial3D.new()
+	stone_mat.albedo_color = Color(0.34, 0.34, 0.36)
+	stone_mat.roughness = 0.95
+	var base := MeshInstance3D.new()
+	var bm := CylinderMesh.new()
+	bm.top_radius = 0.72
+	bm.bottom_radius = 0.85
+	bm.height = 0.55
+	bm.material = stone_mat
+	base.mesh = bm
+	base.position = pos + Vector3(0, 0.275, 0)
+	add_child(base)
+	var rim := MeshInstance3D.new()
+	var rm := CylinderMesh.new()
+	rm.top_radius = 0.42
+	rm.bottom_radius = 0.48
+	rm.height = 0.3
+	rm.material = stone_mat
+	rim.mesh = rm
+	rim.position = pos + Vector3(0, 0.6, 0)
+	add_child(rim)
+	# 井架
+	var wood_mat := StandardMaterial3D.new()
+	wood_mat.albedo_color = Color(0.2, 0.13, 0.09)
+	wood_mat.roughness = 0.9
+	for side in [-1.0, 1.0]:
+		var post := MeshInstance3D.new()
+		var pm := CylinderMesh.new()
+		pm.top_radius = 0.05
+		pm.bottom_radius = 0.06
+		pm.height = 2.2
+		pm.material = wood_mat
+		post.mesh = pm
+		post.position = pos + Vector3(0, 1.1, side * 0.55)
+		add_child(post)
+	var beam := MeshInstance3D.new()
+	var bmm := BoxMesh.new()
+	bmm.size = Vector3(0.1, 0.1, 1.3)
+	bmm.material = wood_mat
+	beam.mesh = bmm
+	beam.position = pos + Vector3(0, 2.15, 0)
+	add_child(beam)
+	# 井绳与水桶
+	var rope := MeshInstance3D.new()
+	var rmm := CylinderMesh.new()
+	rmm.top_radius = 0.012
+	rmm.bottom_radius = 0.012
+	rmm.height = 0.9
+	var rope_mat := StandardMaterial3D.new()
+	rope_mat.albedo_color = Color(0.15, 0.12, 0.09)
+	rmm.material = rope_mat
+	rope.mesh = rmm
+	rope.position = pos + Vector3(0, 1.5, 0)
+	add_child(rope)
+	var bucket := MeshInstance3D.new()
+	var bcm := CylinderMesh.new()
+	bcm.top_radius = 0.14
+	bcm.bottom_radius = 0.1
+	bcm.height = 0.22
+	var bucket_mat := StandardMaterial3D.new()
+	bucket_mat.albedo_color = Color(0.22, 0.15, 0.1)
+	bcm.material = bucket_mat
+	bucket.mesh = bcm
+	bucket.position = pos + Vector3(0, 0.95, 0)
+	add_child(bucket)
+	# 井顶小茅草棚
+	var shed := MeshInstance3D.new()
+	var sm := PrismMesh.new()
+	sm.size = Vector3(1.7, 1.9, 0.8)
+	var shed_mat := StandardMaterial3D.new()
+	shed_mat.albedo_color = Color(0.2, 0.18, 0.13)
+	shed_mat.roughness = 1.0
+	sm.material = shed_mat
+	shed.mesh = sm
+	shed.position = pos + Vector3(0, 2.6, 0)
+	shed.rotation.y = PI / 2.0
+	add_child(shed)
+
+
+## 石磨：上下两盘 + 推杆
+func _build_millstone(pos: Vector3) -> void:
+	var stone_mat := StandardMaterial3D.new()
+	stone_mat.albedo_color = Color(0.33, 0.33, 0.35)
+	stone_mat.roughness = 0.95
+	var lower := MeshInstance3D.new()
+	var lm := CylinderMesh.new()
+	lm.top_radius = 0.52
+	lm.bottom_radius = 0.6
+	lm.height = 0.3
+	lm.material = stone_mat
+	lower.mesh = lm
+	lower.position = pos + Vector3(0, 0.15, 0)
+	add_child(lower)
+	var upper := MeshInstance3D.new()
+	var um := CylinderMesh.new()
+	um.top_radius = 0.4
+	um.bottom_radius = 0.46
+	um.height = 0.22
+	um.material = stone_mat
+	upper.mesh = um
+	upper.position = pos + Vector3(0, 0.42, 0)
+	add_child(upper)
+	# 推杆
+	var bar := MeshInstance3D.new()
+	var bm := CylinderMesh.new()
+	bm.top_radius = 0.04
+	bm.bottom_radius = 0.05
+	bm.height = 1.6
+	var wood_mat := StandardMaterial3D.new()
+	wood_mat.albedo_color = Color(0.22, 0.15, 0.1)
+	bm.material = wood_mat
+	bar.mesh = bm
+	bar.position = pos + Vector3(0.75, 0.5, 0)
+	bar.rotation.z = -0.35
+	bar.rotation.y = 0.3
+	add_child(bar)
+
+
+# ---------- 月亮 ----------
+func _build_moon() -> void:
+	var moon_dir := Vector3(-0.35, 0.42, -0.84).normalized()
+	var disk := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(95.0, 95.0)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_texture = TextureGenScript.moon()
+	mat.albedo_color = Color(0.9, 0.93, 1.0, 0.9)
+	qm.material = mat
+	disk.mesh = qm
+	disk.position = moon_dir * 400.0
+	disk.look_at_from_position(disk.position, Vector3.ZERO, Vector3.UP)
+	disk.rotate_y(PI)  # 板面朝原点（否则从地面看是背面被剔除）
+	add_child(disk)
+	set_meta("moon_dir", moon_dir)
+
+
+# ---------- 工具 ----------
+func _add_house_collider_box(house: Node3D, size: Vector3) -> void:
+	var sb := StaticBody3D.new()
+	sb.position = house.position + Vector3(0, size.y * 0.5, 0)
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	col.shape = shape
+	sb.add_child(col)
+	add_child(sb)

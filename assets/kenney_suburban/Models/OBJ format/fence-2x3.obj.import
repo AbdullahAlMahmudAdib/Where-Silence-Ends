@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://dkhdqdckw8oeo"
+path="res://.godot/imported/fence-2x3.obj-4a9ad04b6d392cf14e6fac09fdd73140.mesh"
+
+[deps]
+
+files=["res://.godot/imported/fence-2x3.obj-4a9ad04b6d392cf14e6fac09fdd73140.mesh"]
+
+source_file="res://assets/kenney_suburban/Models/OBJ format/fence-2x3.obj"
+dest_files=["res://.godot/imported/fence-2x3.obj-4a9ad04b6d392cf14e6fac09fdd73140.mesh", "res://.godot/imported/fence-2x3.obj-4a9ad04b6d392cf14e6fac09fdd73140.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

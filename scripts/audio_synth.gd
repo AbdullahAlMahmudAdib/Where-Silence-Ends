@@ -1,0 +1,308 @@
+class_name AudioSynth
+## 程序化音效合成器：所有环境音（风、灯嗡鸣、吱呀、脚步、蟋蟀）
+## 都在运行时用数学生成，无需外部音频文件，且永不重样。
+
+const SR := 44100
+
+# ---------- 基础工具 ----------
+
+static func make_wav(data: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = SR
+	wav.stereo = false
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD if loop else AudioStreamWAV.LOOP_DISABLED
+	wav.loop_begin = 0
+	wav.loop_end = data.size()
+	var bytes := PackedByteArray()
+	bytes.resize(data.size() * 2)
+	for i in data.size():
+		bytes.encode_s16(i * 2, int(clampf(data[i], -1.0, 1.0) * 32767.0))
+	wav.data = bytes
+	return wav
+
+
+static func make_stereo_wav(l: PackedFloat32Array, r: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = SR
+	wav.stereo = true
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD if loop else AudioStreamWAV.LOOP_DISABLED
+	wav.loop_begin = 0
+	wav.loop_end = l.size()
+	var bytes := PackedByteArray()
+	bytes.resize(l.size() * 4)
+	for i in l.size():
+		bytes.encode_s16(i * 4, int(clampf(l[i], -1.0, 1.0) * 32767.0))
+		bytes.encode_s16(i * 4 + 2, int(clampf(r[i], -1.0, 1.0) * 32767.0))
+	wav.data = bytes
+	return wav
+
+
+## 一阶低通滤波（就地处理）
+static func lowpass(data: PackedFloat32Array, cutoff: float) -> PackedFloat32Array:
+	var a := 1.0 - exp(-TAU * cutoff / float(SR))
+	var y := 0.0
+	for i in data.size():
+		y += a * (data[i] - y)
+		data[i] = y
+	return data
+
+
+## 一阶高通滤波（就地处理）
+static func highpass(data: PackedFloat32Array, cutoff: float) -> PackedFloat32Array:
+	var a := 1.0 - exp(-TAU * cutoff / float(SR))
+	var y := 0.0
+	var prev := 0.0
+	for i in data.size():
+		var x := data[i]
+		y = a * (y + x - prev)
+		prev = x
+		data[i] = y
+	return data
+
+
+## 带通：低通 - 低通，参数为上下截止频率
+static func bandpass(data: PackedFloat32Array, low: float, high: float) -> PackedFloat32Array:
+	var lo := lowpass(data.duplicate(), high)
+	var hi := lowpass(data.duplicate(), low)
+	for i in data.size():
+		data[i] = lo[i] - hi[i]
+	return data
+
+
+static func normalize(data: PackedFloat32Array, peak: float = 0.8) -> PackedFloat32Array:
+	var m := 0.0001
+	for i in data.size():
+		m = maxf(m, absf(data[i]))
+	for i in data.size():
+		data[i] *= peak / m
+	return data
+
+
+static func white_noise(n: int, seed_val: int = -1) -> PackedFloat32Array:
+	if seed_val >= 0:
+		seed(seed_val)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in n:
+		out[i] = randf() * 2.0 - 1.0
+	return out
+
+
+static func brown_noise(n: int, seed_val: int = -1) -> PackedFloat32Array:
+	if seed_val >= 0:
+		seed(seed_val)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var acc := 0.0
+	for i in n:
+		acc += (randf() * 2.0 - 1.0) * 0.045
+		acc = clampf(acc, -0.6, 0.6)
+		out[i] = acc
+	return normalize(out, 0.45)
+
+
+# ---------- 具体音色 ----------
+
+## 风——低频轰鸣层（闷响）
+static func wind_low(seed_val: int = 101) -> AudioStreamWAV:
+	return make_wav(brown_noise(SR * 8, seed_val), true)
+
+
+## 风——中频呼啸层
+static func wind_mid(seed_val: int = 202) -> AudioStreamWAV:
+	var n := white_noise(SR * 6, seed_val)
+	lowpass(n, 850.0)
+	return make_wav(normalize(n, 0.5), true)
+
+
+## 风——高频嘶嘶层（"嗖嗖"的气声）
+static func wind_hiss(seed_val: int = 303) -> AudioStreamWAV:
+	var n := white_noise(SR * 5, seed_val)
+	bandpass(n, 900.0, 5200.0)
+	return make_wav(normalize(n, 0.35), true)
+
+
+## 树叶沙沙声（"梳梳"的细响）
+static func rustle(seed_val: int = 404) -> AudioStreamWAV:
+	var n := white_noise(SR * 8, seed_val)
+	bandpass(n, 2500.0, 6500.0)
+	# 随机阵发性包络：一阵一阵的沙沙声
+	for i in n.size():
+		var block := int(i / float(SR) / 0.35)
+		var mod := 0.55 + 0.45 * sin(float(i) * 0.00137 + float(block) * 2.1)
+		n[i] *= mod * mod
+	return make_wav(normalize(n, 0.3), true)
+
+
+## 远处风声哨音（低频谐振，阵风来时）
+static func whistle_gust(seed_val: int = 505) -> AudioStreamWAV:
+	var n := white_noise(SR * 7, seed_val)
+	bandpass(n, 380.0, 640.0)
+	for i in n.size():
+		var t := float(i) / SR
+		var env := smoothstep(0.0, 1.8, t) * (1.0 - smoothstep(3.4, 7.0, t))
+		n[i] *= env
+	return make_wav(normalize(n, 0.5), false)
+
+
+## 路灯交流嗡鸣（50/100/150Hz，带慢抖）
+static func lamp_hum(seed_val: int = 606) -> AudioStreamWAV:
+	var n := SR * 3
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var wob := 0.0
+	var wob_target := 0.0
+	for i in n:
+		var t := float(i) / SR
+		if i % 3000 == 0:
+			wob_target = randf()
+		wob = lerpf(wob, wob_target, 0.002)
+		var am := 0.85 + 0.15 * wob
+		var s := sin(TAU * 50.0 * t) * 1.0 \
+			+ sin(TAU * 100.0 * t + 1.3) * 0.55 \
+			+ sin(TAU * 150.0 * t + 2.1) * 0.3 \
+			+ (randf() * 2.0 - 1.0) * 0.06
+		out[i] = s * am
+	return make_wav(normalize(out, 0.6), true)
+
+
+## 门轴吱呀——开门（音调上扬 + 顿挫）
+static func door_creak_open(seed_val: int = 707) -> AudioStreamWAV:
+	var n := SR
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / SR
+		var f := 180.0 + 520.0 * smoothstep(0.0, 1.0, t)
+		phase += TAU * f / float(SR)
+		var stutter := 0.6 + 0.4 * sin(TAU * 9.5 * t)
+		var saw := 2.0 * (fmod(phase, TAU) / TAU - 0.5)
+		out[i] = saw * stutter * smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.8, 1.0, t))
+	var squeak := white_noise(n, seed_val)
+	bandpass(squeak, 1400.0, 3200.0)
+	for i in n:
+		var t := float(i) / SR
+		out[i] = out[i] * 0.75 + squeak[i] * 0.22 * (0.5 + 0.5 * sin(TAU * 7.0 * t)) * smoothstep(0.0, 0.15, t) * (1.0 - smoothstep(0.75, 1.0, t))
+	return make_wav(normalize(out, 0.7), false)
+
+
+## 门轴吱呀——关门（音调下沉，末尾一声闷响）
+static func door_creak_close(seed_val: int = 808) -> AudioStreamWAV:
+	var n := SR
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / SR
+		var f := 620.0 - 400.0 * smoothstep(0.0, 0.75, t)
+		phase += TAU * f / float(SR)
+		var stutter := 0.6 + 0.4 * sin(TAU * 11.0 * t)
+		var saw := 2.0 * (fmod(phase, TAU) / TAU - 0.5)
+		out[i] = saw * stutter * smoothstep(0.0, 0.1, t) * (1.0 - smoothstep(0.7, 1.0, t))
+	var squeak := white_noise(n, seed_val)
+	bandpass(squeak, 1200.0, 3000.0)
+	for i in n:
+		var t := float(i) / SR
+		out[i] = out[i] * 0.7 + squeak[i] * 0.2 * (0.5 + 0.5 * sin(TAU * 8.0 * t)) * smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.7, 1.0, t))
+	# 末尾"砰"的关门闷响
+	var thud_i := int(0.82 * SR)
+	var thud_phase := 0.0
+	for i in range(thud_i, n):
+		var t := float(i - thud_i) / SR
+		thud_phase += TAU * 52.0 / float(SR)
+		out[i] += 0.7 * sin(thud_phase) * exp(-t * 14.0)
+		out[i] += 0.25 * (randf() * 2.0 - 1.0) * exp(-t * 30.0)
+	return make_wav(normalize(out, 0.8), false)
+
+
+## 脚步——柏油/石板路面
+static func footstep_road(seed_val: int = 909) -> AudioStreamWAV:
+	var n := int(0.22 * SR)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / SR
+		phase += TAU * 58.0 / float(SR)
+		out[i] = 0.85 * sin(phase) * exp(-t * 26.0)
+	var scuff := white_noise(n, seed_val)
+	lowpass(scuff, 520.0)
+	for i in n:
+		var t := float(i) / SR
+		out[i] += scuff[i] * 0.5 * exp(-t * 40.0)
+	# 鞋底微小的接触脆响
+	var click := white_noise(n, seed_val + 1)
+	bandpass(click, 1800.0, 3600.0)
+	for i in n:
+		var t := float(i) / SR
+		out[i] += click[i] * 0.18 * exp(-t * 90.0)
+	return make_wav(normalize(out, 0.55), false)
+
+
+## 脚步——草地/泥地
+static func footstep_grass(seed_val: int = 1001) -> AudioStreamWAV:
+	var n := int(0.26 * SR)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / SR
+		phase += TAU * 46.0 / float(SR)
+		out[i] = 0.5 * sin(phase) * exp(-t * 18.0)
+	var scuff := white_noise(n, seed_val)
+	lowpass(scuff, 900.0)
+	for i in n:
+		var t := float(i) / SR
+		out[i] += scuff[i] * 0.7 * exp(-t * 22.0)
+	return make_wav(normalize(out, 0.5), false)
+
+
+## 蟋蟀夜鸣（立体声环绕，8 秒循环）
+static func crickets(seed_val: int = 1102) -> AudioStreamWAV:
+	var n := SR * 8
+	var l := PackedFloat32Array()
+	var r := PackedFloat32Array()
+	l.resize(n)
+	r.resize(n)
+	seed(seed_val)
+	var t := 0.0
+	while t < 8.0:
+		t += 0.35 + randf() * 0.9
+		if t >= 8.0:
+			break
+		var i0 := int(t * SR)
+		var chirps := 3 + randi() % 4
+		var pan := randf() * 2.0 - 1.0
+		var f := 4100.0 + randf() * 600.0
+		for c in chirps:
+			var ci := i0 + int(c * 0.11 * SR)
+			if ci >= n:
+				break
+			var phase := 0.0
+			for i in range(ci, min(ci + int(0.05 * SR), n)):
+				phase += TAU * f / float(SR)
+				var env := sin(PI * float(i - ci) / float(int(0.05 * SR)))
+				var s := sin(phase) * env * 0.14
+				l[i] += s * (0.5 - pan * 0.5)
+				r[i] += s * (0.5 + pan * 0.5)
+	return make_stereo_wav(l, r, true)
+
+
+## UI 微响（手电开关、菜单）
+static func click(seed_val: int = 1203) -> AudioStreamWAV:
+	var n := int(0.06 * SR)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / SR
+		phase += TAU * (1600.0 - 900.0 * t) / float(SR)
+		out[i] = 0.5 * sin(phase) * exp(-t * 60.0)
+	var nz := white_noise(n, seed_val)
+	highpass(nz, 3000.0)
+	for i in n:
+		out[i] += nz[i] * 0.3 * exp(-float(i) / SR * 120.0)
+	return make_wav(normalize(out, 0.5), false)

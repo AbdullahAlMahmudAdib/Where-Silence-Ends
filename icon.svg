@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- 夜色背景 -->
+  <rect width="128" height="128" rx="14" fill="#070a12"/>
+  <rect width="128" height="128" rx="14" fill="url(#sky)"/>
+  <defs>
+    <radialGradient id="sky" cx="0.5" cy="0.32" r="0.9">
+      <stop offset="0" stop-color="#101b33"/>
+      <stop offset="0.55" stop-color="#0a1222"/>
+      <stop offset="1" stop-color="#05070d"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffd9a0" stop-opacity="0.9"/>
+      <stop offset="0.35" stop-color="#ffc064" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#ffc064" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="pole" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#131720"/>
+      <stop offset="0.5" stop-color="#2a3342"/>
+      <stop offset="1" stop-color="#0e1118"/>
+    </linearGradient>
+  </defs>
+  <!-- 月亮 -->
+  <circle cx="92" cy="30" r="9" fill="#e8ecff" opacity="0.85"/>
+  <circle cx="90" cy="28" r="9" fill="#0a1222"/>
+  <!-- 远处的树影 -->
+  <g fill="#060a12">
+    <path d="M0 128 L12 66 L24 128 Z"/>
+    <path d="M16 128 L32 52 L48 128 Z"/>
+    <path d="M96 128 L108 60 L120 128 Z"/>
+  </g>
+  <!-- 路灯 -->
+  <rect x="59" y="38" width="10" height="66" rx="2" fill="url(#pole)"/>
+  <path d="M59 40 L84 40 L84 47 L71 47 L71 54 L59 54 Z" fill="#1b222e"/>
+  <!-- 灯罩与灯影 -->
+  <path d="M74 47 L90 47 L86 57 L78 57 Z" fill="#2b3547"/>
+  <circle cx="82" cy="56" r="5" fill="#ffd9a0"/>
+  <ellipse cx="82" cy="57" rx="4" ry="5" fill="#ffc064" opacity="0.8"/>
+  <circle cx="82" cy="52" r="26" fill="url(#glow)"/>
+  <!-- 地面与灯下光晕 -->
+  <rect x="0" y="118" width="128" height="10" fill="#04060b"/>
+  <ellipse cx="82" cy="119" rx="26" ry="5" fill="#ffc064" opacity="0.25"/>
+  <!-- 飘落的叶片 -->
+  <g fill="#7a8450" opacity="0.9">
+    <path d="M70 74 q3 -3 6 0 q-1 4 -6 2 z"/>
+    <path d="M88 84 q2 -2 4 0 q-1 3 -4 1 z"/>
+    <path d="M76 98 q3 -2 5 0 q-1 3 -5 1 z"/>
+  </g>
+</svg>

@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://beia3ud1tocup"
+path="res://.godot/imported/crops_dirtRowEnd.obj-12020ff5e31136dc0aa048ee65427acb.mesh"
+
+[deps]
+
+files=["res://.godot/imported/crops_dirtRowEnd.obj-12020ff5e31136dc0aa048ee65427acb.mesh"]
+
+source_file="res://assets/kenney_nature/Models/OBJ format/crops_dirtRowEnd.obj"
+dest_files=["res://.godot/imported/crops_dirtRowEnd.obj-12020ff5e31136dc0aa048ee65427acb.mesh", "res://.godot/imported/crops_dirtRowEnd.obj-12020ff5e31136dc0aa048ee65427acb.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false
