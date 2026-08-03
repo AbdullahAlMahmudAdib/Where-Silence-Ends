@@ -7,8 +7,11 @@ extends Node3D
 
 const VASE_GLB := "res://blend/vase_shatter_v001.glb"
 const VASE_ANIM := "VaseAnim"     # 真实动画名（资产检查确认）
+const VASE_SCALE := 1.7           # 花瓶+花整体放大（0.12m 瓶 → 0.2m、花 0.29 → 0.5m，3.5m 外可见）
+const DEFAULT_WHOOSH := "res://assets/sounds/vase_whoosh.wav"
+const DEFAULT_IMPACT := "res://assets/sounds/vase_impact.wav"
 
-## 破风声 / 撞击碎裂声（正式资源未提供时安全跳过播放并警告；不用合成音冒充）
+## 破风声 / 撞击碎裂声（默认使用内置合成音效，可在编辑器替换）
 @export var whoosh_stream: AudioStream
 @export var impact_stream: AudioStream
 
@@ -17,7 +20,7 @@ const THROW_DELAY_MAX := 1.1      # 上限
 const FLIGHT_DURATION := 0.65     # 飞行时长（0.55~0.75）
 const ARC_HEIGHT := 1.1           # 抛物线高度（0.7~1.4）
 const SPIN_TURNS := 1.6           # 飞行旋转圈数（1~2.5）
-const ORIGIN_LEFT := 5.5          # 投掷原点：玩家左侧距离（4~7）
+const ORIGIN_LEFT := 4.8          # 投掷原点：玩家左侧距离（4~7，贴近视野便于观察轨迹）
 const ORIGIN_HEIGHT := 1.8        # 起始高度（1.4~2.2）
 const IMPACT_FORWARD := 3.5       # 落点：玩家前方距离（3~4.5）
 const ROAD_Y := 0.1               # 道路表面高度
@@ -46,6 +49,11 @@ func setup(m: Node) -> void:
 	_player = m.get("player") as Node3D
 	var whisper: Node = m.get("father_whisper")
 	whisper.whisper_finished.connect(_on_whisper_finished)
+	# 默认音效（可被 @export 覆盖）
+	if whoosh_stream == null:
+		whoosh_stream = load(DEFAULT_WHOOSH)
+	if impact_stream == null:
+		impact_stream = load(DEFAULT_IMPACT)
 	# 进入游戏即后台加载碎裂 GLB（触发时通常已就绪，避免投掷瞬间卡顿）
 	ResourceLoader.load_threaded_request(VASE_GLB)
 
@@ -183,6 +191,7 @@ func _ensure_assets() -> void:
 
 	_shatter_root = ps.instantiate()
 	_shatter_root.name = "VaseShatterRoot"
+	_shatter_root.scale = Vector3.ONE * VASE_SCALE   # 放大（0.12m 瓶 → 0.2m，花 → 0.5m）
 	_flight_root.add_child(_shatter_root)
 	# 完整花瓶（GLB 内静态节点）+ 动画播放器
 	_vase_intact = _shatter_root.find_child("Vase_Intact", true, false) as Node3D

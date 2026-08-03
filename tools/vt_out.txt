@@ -5,7 +5,7 @@ Godot Engine v4.7.1.stable.mono.official.a13da4feb - https://godotengine.org
 [Buddha] 场景实例化完成，渐进加入 12 个部件（每帧 1 个，分摊 GPU 上传）
 [VaseThrow] 碎裂 GLB 实例化完成：瓶=Vase_Intact 动画=["VaseAnim"]
 [VaseThrow] 撞击碎裂：落点=(0.3, 0.1, 21.5) 动画=VaseAnim
-THROW A: 事件链总耗时=3.70s（童声0.8+延迟0.7~1.1+飞行0.65≈2.4s）
+THROW A: 事件链总耗时=3.53s（童声0.8+延迟0.7~1.1+飞行0.65≈2.4s）
 THROW A: 碎裂动画 is_playing=true 当前=VaseAnim
 THROW A: 落点=(0.3, 0.1, 21.5)（应 y=0.1 路面、z=玩家前方 3.5）
 THROW B: 飞行中距玩家/相机最小距离=3.50m（应>1m 不穿模）
