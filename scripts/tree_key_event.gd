@@ -52,19 +52,29 @@ func pick_tree(world: Node) -> bool:
 	return false
 
 
-## 实时播报：树存在且未敲打时，每 0.5s 在终端打印玩家与指定树的距离和方位（帮助定位）
+## 实时播报：树未敲打时播报树距离；钥匙落地后播报钥匙距离（帮助定位，同木棍）
 func _process(delta: float) -> void:
-	if _tree == null or tree_hit or _player == null:
+	if _player == null:
 		return
 	_timer += delta
 	if _timer < 0.5:
 		return
 	_timer = 0.0
-	var rel: Vector3 = _tree.global_position - _player.global_position
 	var fwd: Vector3 = -_player.global_transform.basis.z
-	var ahead := "前方" if rel.dot(fwd) > 0.0 else "后方"
-	var side := "左" if rel.cross(fwd).y > 0.0 else "右"
-	print("[TreeKey] 敲树距离 %.1fm（%s%s）— 树在第二盏灯（z=59）附近，低枝叶丛在墙内 2.2m 高处" % [rel.length(), ahead, side])
+	# 钥匙落地后优先播报钥匙（拾取前）
+	if key_dropped and _key != null and _key.visible and not bool(_controller.get("has_courtyard_key") if _controller != null else true):
+		var rel: Vector3 = _key.global_position - _player.global_position
+		var ahead := "前方" if rel.dot(fwd) > 0.0 else "后方"
+		var side := "左" if rel.cross(fwd).y > 0.0 else "右"
+		print("[Key] 钥匙距离 %.1fm（%s%s）— 钥匙在第二盏灯旁地面，靠近出现 [E] 拾取钥匙" % [rel.length(), ahead, side])
+		return
+	# 树未敲打时播报树
+	if _tree == null or tree_hit:
+		return
+	var rel_t: Vector3 = _tree.global_position - _player.global_position
+	var ahead_t := "前方" if rel_t.dot(fwd) > 0.0 else "后方"
+	var side_t := "左" if rel_t.cross(fwd).y > 0.0 else "右"
+	print("[TreeKey] 敲树距离 %.1fm（%s%s）— 树在第二盏灯（z=59）对面墙边，低枝叶丛在墙内 2.2m 高处" % [rel_t.length(), ahead_t, side_t])
 
 
 ## 建立叶丛交互区（墙内低枝处：玩家站墙边可命中，不被墙挡射线）
