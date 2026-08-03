@@ -62,7 +62,7 @@ func _impact() -> PackedFloat32Array:
 		var t := float(i) / SR
 		var nz := rng.randf_range(-1, 1)
 		out[int(0.25 * SR) + i] += nz * exp(-t * 8.0) * 0.25
-	# 提响 +6dB（撞击声需明显大于童声；峰值截幅留给播放器控制）
+	# 提响 +6dB（撞击声需明显大于女孩童声；峰值截幅留给播放器控制）
 	for i in n:
 		out[i] *= 2.0
 	return out

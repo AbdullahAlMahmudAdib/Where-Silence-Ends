@@ -1,9 +1,11 @@
 class_name WindowGlow
 extends Node3D
 ## 窗户暖光：正常窗呼吸式微闪，特殊窗偶尔熄灭又亮起。
+## steady_level ≥ 0 时锁定为该亮度（不闪不呼吸）——最终阶段"房屋灯光亮起"。
 
 var mat: StandardMaterial3D
 var flicker := false
+var steady_level := -1.0
 var _t := 0.0
 var _state := 1.0
 var _target := 1.0
@@ -13,6 +15,9 @@ var _timer := 0.0
 func _process(delta: float) -> void:
 	_t += delta
 	if mat == null:
+		return
+	if steady_level >= 0.0:
+		mat.emission_energy_multiplier = steady_level
 		return
 	if flicker:
 		_timer -= delta

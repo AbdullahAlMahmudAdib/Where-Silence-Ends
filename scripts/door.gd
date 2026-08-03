@@ -8,6 +8,10 @@ const AudioSynthScript := preload("res://scripts/audio_synth.gd")
 var open := false
 var nudged := false  # 已被阵风吹开过一个小缝（雷暴事件）
 var prompt_text := "推开吱呀作响的木门"
+var knock_mode := false       # 最终阶段：门口改为"敲门"（不再推门）
+var prompt_override := ""     # knock_mode 时的提示文字（默认 "[E] 敲门"）
+var knock_callback: Callable  # knock_mode 时 interact 转发到最终阶段事件
+var knock_prompt_func: Callable  # 可选：动态敲门提示（如院门未开时不显示）；未设置用 prompt_override
 var _pivot: Node3D
 var _interior_light: OmniLight3D
 var _creak: AudioStreamPlayer3D
@@ -55,6 +59,7 @@ func build_door() -> void:
 	glow_mat.emission = Color(1.0, 0.68, 0.32)
 	glow_mat.emission_energy_multiplier = 1.6
 	var glow_mesh := PlaneMesh.new()
+	glow_mesh.orientation = PlaneMesh.FACE_Z   # 竖直面（默认 FACE_Y 水平）
 	glow_mesh.size = Vector2(1.0, 2.0)
 	_glow_plane.mesh = glow_mesh
 	_glow_plane.material_override = glow_mat
@@ -88,6 +93,10 @@ func build_door() -> void:
 
 
 func get_prompt() -> String:
+	if knock_mode:
+		if knock_prompt_func.is_valid():
+			return knock_prompt_func.call()
+		return prompt_override if not prompt_override.is_empty() else "[E] 敲门"
 	return prompt_text
 
 
@@ -105,6 +114,10 @@ func nudge_open() -> void:
 
 
 func interact() -> void:
+	if knock_mode:
+		if knock_callback.is_valid():
+			knock_callback.call()
+		return
 	if _animating:
 		return
 	_animating = true

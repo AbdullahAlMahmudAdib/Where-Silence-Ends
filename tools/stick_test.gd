@@ -25,7 +25,7 @@ func _initialize() -> void:
 	var player: Node3D = main.player
 	var whisper: Node = main.father_whisper
 	var vt: Node = main.vase_throw
-	whisper.father_whisper_stream = _make_probe()
+	whisper.daughter_whisper_stream = _make_probe()
 	vt.whoosh_stream = _make_probe()
 	vt.impact_stream = _make_probe()
 	vt.stick_collected.connect(func() -> void: _stick_signal_count += 1)

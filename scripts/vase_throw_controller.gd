@@ -1,6 +1,6 @@
 class_name VaseThrowEvent
 extends Node3D
-## 一次性"左侧飞入并落地碎裂"事件：监听童声播放完成（whisper_finished）→
+## 一次性"左侧飞入并落地碎裂"事件：监听女孩童声播放完成（whisper_finished）→
 ## 等待 0.7~1.1s → 花瓶从玩家左侧树丛后飞入（确定性低抛物线）→ 落在前方道路
 ## → 撞击瞬间切换为已有的碎裂动画（播放一次）。一局一次，不依赖运行时物理。
 ## 为下一轮血事件预留 blood_reveal_started 状态接口（本轮不实现）。
@@ -27,7 +27,7 @@ const DEFAULT_IMPACT := "res://assets/sounds/vase_impact.wav"
 ## 湿润落地声（血泊渗出用，极轻；无资源时安全跳过——不合成占位音）
 @export var blood_wet_stream: AudioStream
 
-const THROW_DELAY_MIN := 0.7      # 童声结束后等待下限
+const THROW_DELAY_MIN := 0.7      # 女孩童声结束后等待下限
 const THROW_DELAY_MAX := 1.1      # 上限
 const FLIGHT_DURATION := 0.65     # 飞行时长（0.55~0.75）
 const ARC_HEIGHT := 1.1           # 抛物线高度（0.7~1.4）
@@ -118,7 +118,7 @@ func setup(m: Node) -> void:
 	_setup_courtyard_gate()
 
 
-## 童声播放完成 → 置位防重复 → 等待 0.7~1.1s → 投掷
+## 女孩童声播放完成 → 置位防重复 → 等待 0.7~1.1s → 投掷
 func _on_whisper_finished() -> void:
 	if vase_throw_triggered:
 		return
@@ -210,7 +210,7 @@ func _shatter_vase() -> void:
 	if _ap != null and _ap.has_animation(VASE_ANIM):
 		_ap.play(VASE_ANIM)
 		_ap.seek(0.0, true)
-	# 撞击声（固定落点）——明显大于童声（3.5m 处净 +8dB 相对音频电平）
+	# 撞击声（固定落点）——明显大于女孩童声（3.5m 处净 +8dB 相对音频电平）
 	if impact_stream != null:
 		if _impact_player == null:
 			_impact_player = AudioStreamPlayer3D.new()

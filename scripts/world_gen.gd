@@ -49,6 +49,8 @@ var wet_mats: Array = []         # 湿润材质注册表：[mat, kind, base_roug
 var special_house: Node3D        # 红灯笼那户人家（雷暴叙事引导定位用）
 var special_door: Node3D         # 该户门口木门（阵风微开）
 var special_lantern: Node3D      # 该户红灯笼（雷暴中摇摆）
+var special_window: Node3D       # 该户一层第一扇窗（闪灯窗，最终阶段女儿剪影位）
+var special_window_glow: Node3D  # 该窗的 WindowGlow（女儿出现后停闪）
 var courtyard_gate: Node3D       # 院墙门（CourtyardGate，红灯笼户正对处）
 var _t := 0.0
 
@@ -520,6 +522,7 @@ func _add_window_glows(house: Node3D, wh: Array, is_special: bool) -> void:
 		for wz in win_zs:
 			var q := MeshInstance3D.new()
 			var qm := PlaneMesh.new()
+			qm.orientation = PlaneMesh.FACE_Z   # 竖直面（默认 FACE_Y 水平会躺倒成"垂直于墙的横条"）
 			qm.size = Vector2(1.15, 1.35)
 			var mat := StandardMaterial3D.new()
 			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -537,6 +540,9 @@ func _add_window_glows(house: Node3D, wh: Array, is_special: bool) -> void:
 			glow.mat = mat
 			glow.flicker = is_special and fl == 0 and wi == 0
 			house.add_child(glow)
+			if is_special and fl == 0 and wi == 0:
+				special_window = q          # 最终阶段女儿剪影位
+				special_window_glow = glow
 			wi += 1
 
 
@@ -549,11 +555,13 @@ func _build_special_house(house: Node3D, wh: Array) -> void:
 	var roof_h := 2.0 + w * 0.09
 	var front := -d * 0.5
 
-	# 门口木门（可开合，吱呀作响）
+	# 门口木门（最终阶段为"敲门"交互：E 永远不推门，只敲门）
 	var door: StaticBody3D = DoorScript.new()
 	door.position = Vector3(front - 0.15, 0, 0)
 	door.rotation.y = -PI / 2.0
 	door.build_door()
+	door.set("knock_mode", true)          # 建房即锁定敲门模式（即使事件未挂上也绝不开门）
+	door.set("prompt_override", "[E] 敲门")
 	house.add_child(door)
 	special_door = door
 	special_house = house

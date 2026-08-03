@@ -11,7 +11,7 @@ func _initialize() -> void:
 	var data := PackedByteArray(); data.resize(n * 2)
 	for i in n: data.encode_s16(i * 2, int(1500.0 * sin(TAU * 90.0 * i / 22050.0)))
 	var w := AudioStreamWAV.new(); w.format = AudioStreamWAV.FORMAT_16_BITS; w.mix_rate = 22050; w.stereo = false; w.data = data
-	whisper.father_whisper_stream = w
+	whisper.daughter_whisper_stream = w
 	vt.whoosh_stream = w
 	vt.impact_stream = w
 	player.global_position = Vector3(0.3, 0.1, 25.0)

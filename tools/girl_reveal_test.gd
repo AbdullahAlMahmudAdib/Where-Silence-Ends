@@ -1,0 +1,191 @@
+extends SceneTree
+## 最终阶段验证（headless）：A 开门不触发（须敲门）/ B 门口 [E] 敲门 + 房屋灯光亮起 /
+## C 剪影出现（GirlSilhouette，位置/朝向）+ girl_revealed 仅一次 / D 台词播放（GirlVoicePlayer，响度配置）/
+## E 暂停恢复不重复 / F 重复敲门不重复 / G 空资源安全跳过 / H 默认音频资源。
+## 运行：godot --headless --path <project> --script res://tools/girl_reveal_test.gd
+
+var main: Node
+var gr: Node
+var world: Node
+var door: Node3D
+var revealed_count := 0    # 类成员（lambda 捕获按值，局部变量不生效）
+var finished_count := 0
+var finished2 := 0
+
+func _make_probe(dur: float = 0.8) -> AudioStreamWAV:
+	var n := int(22050 * dur)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	for i in n:
+		var s := int(2000.0 * sin(TAU * 90.0 * i / 22050.0))
+		data.encode_s16(i * 2, s)
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = 22050
+	w.stereo = false
+	w.data = data
+	return w
+
+func _initialize() -> void:
+	main = (load("res://main.tscn") as PackedScene).instantiate()
+	root.add_child(main)
+	await create_timer(1.0, true).timeout
+	main.ui._start_game()
+	gr = main.girl_reveal
+	world = main.world
+	door = world.special_door as Node3D
+	var player: Node3D = main.player
+	# 探针音频（测试管道；正式资源由 @export 提供）
+	gr.final_girl_dialogue_stream = _make_probe(0.8)
+	# 玩家到红灯笼户门口（z≈-2，院内）
+	player.global_position = Vector3(8.0, 0.1, -2.0)
+	main.storm.set("state", 2)
+	gr.girl_revealed.connect(func() -> void: revealed_count += 1)
+	gr.dialogue_finished.connect(func() -> void: finished_count += 1)
+
+	# ---- 测试 A：院门未开时门口无敲门提示；开门后不触发（须敲门）----
+	print("GIRL A: 院门未开时门口提示=\"%s\"（应空，不显示敲门）" % door.get_prompt())
+	if door.get_prompt() != "":
+		print("GIRL FAIL A: 院门未开已显示敲门提示")
+		quit(1)
+		return
+	main.vase_throw.set("courtyard_gate_opened", true)   # 与真实开门一致：先置状态再发信号
+	main.vase_throw.courtyard_gate_opened_signal.emit()
+	await create_timer(3.0, true).timeout
+	print("GIRL A: 开门后无触发 girl_revealed=%d（应 0，须敲门）" % revealed_count)
+	if revealed_count != 0 or world.special_house.find_child("GirlSilhouette", true, false) != null:
+		print("GIRL FAIL A: 开门即触发，违反'须敲门'")
+		quit(1)
+		return
+
+	# ---- 测试 B：院门开后门口提示 [E] 敲门 → 敲门 → 房屋灯光亮起 ----
+	print("GIRL B: 门口提示=\"%s\"（应 [E] 敲门）" % door.get_prompt())
+	if door.get_prompt() != "[E] 敲门":
+		print("GIRL FAIL B: 门口提示错误")
+		quit(1)
+		return
+	door.interact()   # 模拟玩家按 E
+	var t := 0.0
+	while t < 1.5:
+		if gr.get_node_or_null("KnockSoundPlayer") != null and (gr.get_node_or_null("KnockSoundPlayer") as AudioStreamPlayer3D).playing:
+			break
+		await create_timer(0.05, true).timeout
+		t += 0.05
+	if gr.get_node_or_null("KnockSoundPlayer") == null:
+		print("GIRL FAIL B: 敲门声未播放")
+		quit(1)
+		return
+	# 灯光亮起：所有窗户锁定 1.7 + 门口灯泡稳定
+	var steady_ok := 0
+	var flicker_light: Node = null
+	for c in world.special_house.get_children():
+		if c.get("steady_level") != null and float(c.get("steady_level")) == 1.7:
+			steady_ok += 1
+		if c.get("broken") != null and bool(c.get("broken")):
+			flicker_light = c
+	print("GIRL B: 敲门声播放中 窗户锁定=%d 个（应 4） 门口灯泡仍在闪=%s（应 false）" % [steady_ok, str(flicker_light != null)])
+	if steady_ok != 4 or flicker_light != null:
+		print("GIRL FAIL B: 房屋灯光未正确亮起")
+		quit(1)
+		return
+
+	# ---- 测试 C：剪影出现 + girl_revealed 仅一次 ----
+	t = 0.0
+	while t < 5.0:
+		if revealed_count >= 1:
+			break
+		await create_timer(0.05, true).timeout
+		t += 0.05
+	if revealed_count < 1:
+		print("GIRL FAIL C: 剪影未显现（girl_revealed 未发出）")
+		quit(1)
+		return
+	var sil: Node3D = world.special_house.find_child("GirlSilhouette", true, false) as Node3D
+	if sil == null:
+		print("GIRL FAIL C: 未找到 GirlSilhouette 节点")
+		quit(1)
+		return
+	var win: Node3D = world.special_window
+	var dist: float = sil.global_position.distance_to(win.global_position)
+	var rot_ok: bool = absf(rad_to_deg(sil.rotation.y)) > 85.0 and absf(rad_to_deg(sil.rotation.y)) < 95.0
+	print("GIRL C: 剪影已显现 距窗=%.2fm（应<0.3m） 朝向=%.1f°（应≈-90）" % [dist, rad_to_deg(sil.rotation.y)])
+	if dist > 0.3 or not rot_ok:
+		print("GIRL FAIL C: 剪影位置/朝向错误")
+		quit(1)
+		return
+
+	# ---- 测试 D：最终台词播放（GirlVoicePlayer，窗前，响度配置达标）----
+	var p: AudioStreamPlayer3D = null
+	t = 0.0
+	while t < 2.5:
+		p = gr.get_node_or_null("GirlVoicePlayer") as AudioStreamPlayer3D
+		if p != null and p.playing:
+			break
+		await create_timer(0.05, true).timeout
+		t += 0.05
+	if p == null or not p.playing:
+		print("GIRL FAIL D: 台词未播放")
+		quit(1)
+		return
+	var voice_dist: float = p.global_position.distance_to(win.global_position)
+	print("GIRL D: 台词播放中 声源距窗=%.2fm 音量=%.1fdB（应≥8 显著可闻） unit=%s" % [voice_dist, p.volume_db, str(p.unit_size)])
+	if voice_dist > 0.3 or p.volume_db < 8.0 or p.unit_size < 9.0:
+		print("GIRL FAIL D: 声源不在窗前或音量配置过低")
+		quit(1)
+		return
+
+	# ---- 测试 E：暂停/恢复不重复 ----
+	paused = true
+	await create_timer(1.0, true).timeout
+	paused = false
+	await create_timer(1.0, true).timeout
+	print("GIRL E: 暂停恢复后 girl_revealed=%d（应 1）" % revealed_count)
+	if revealed_count != 1:
+		print("GIRL FAIL E: 暂停恢复后重复显影")
+		quit(1)
+		return
+
+	# ---- 测试 F：重复敲门不重复 ----
+	door.interact()
+	door.interact()
+	await create_timer(0.5, true).timeout
+	print("GIRL F: 重复敲门后 girl_revealed=%d（应 1）" % revealed_count)
+	if revealed_count != 1:
+		print("GIRL FAIL F: 重复显影")
+		quit(1)
+		return
+
+	# ---- 测试 G：空资源安全跳过（新实例，不崩溃、dialogue_finished 发出）----
+	var gr2: Node = (load("res://scripts/girl_reveal_event.gd") as GDScript).new()
+	gr2.name = "GirlRevealTest2"
+	gr2.setup(main)
+	gr2.final_girl_dialogue_stream = null   # 显式清空资源，验证空资源安全跳过路径
+	main.add_child(gr2)
+	gr2.dialogue_finished.connect(func() -> void: finished2 += 1)
+	door.interact()   # 敲门回调已被 gr2 接管
+	t = 0.0
+	while t < 4.0:
+		if finished2 >= 1:
+			break
+		await create_timer(0.05, true).timeout
+		t += 0.05
+	print("GIRL G: 空资源跳过 dialogue_finished=%d（应 1） 无崩溃" % finished2)
+	if finished2 != 1:
+		print("GIRL FAIL G: 空资源未安全跳过")
+		quit(1)
+		return
+
+	# ---- 测试 H：默认正式音频资源已加载（最终台词 9.9s）----
+	var gr3: Node = (load("res://scripts/girl_reveal_event.gd") as GDScript).new()
+	gr3.name = "GirlRevealTest3"
+	gr3.setup(main)
+	main.add_child(gr3)
+	var dlen: float = gr3.final_girl_dialogue_stream.get_length()
+	print("GIRL H: 默认最终台词资源已加载（时长 %.2fs，应 ≈9.9s 三句含停顿）" % dlen)
+	if dlen < 8.0:
+		print("GIRL FAIL H: 默认资源未加载或过短")
+		quit(1)
+		return
+
+	print("GIRL REVEAL TEST: ALL PASS")
+	quit(0)

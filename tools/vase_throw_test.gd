@@ -26,7 +26,7 @@ func _initialize() -> void:
 	var whisper: Node = main.father_whisper
 	var vt: Node = main.vase_throw
 	# 探针音频（测试管道；正式资源由 @export 提供）
-	whisper.father_whisper_stream = _make_probe(0.8)
+	whisper.daughter_whisper_stream = _make_probe(0.8)
 	vt.whoosh_stream = _make_probe(0.5)
 	vt.impact_stream = _make_probe(0.9)
 
@@ -34,7 +34,7 @@ func _initialize() -> void:
 	player.global_position = Vector3(0.3, 0.1, 25.0)
 	main.storm.set("state", 2)
 
-	# ---- 测试 A：触发事件链（佛影消失 → 童声 → 投掷 → 碎裂）----
+	# ---- 测试 A：触发事件链（佛影消失 → 女孩童声 → 投掷 → 碎裂）----
 	var t0 := Time.get_ticks_msec() / 1000.0
 	whisper._on_reveal_finished()
 	var t := 0.0
@@ -44,7 +44,7 @@ func _initialize() -> void:
 		await create_timer(0.05, true).timeout
 		t += 0.05
 	var t1 := Time.get_ticks_msec() / 1000.0
-	print("THROW A: 事件链总耗时=%.2fs（童声0.8+延迟0.7~1.1+飞行0.65≈2.4s）" % (t1 - t0))
+	print("THROW A: 事件链总耗时=%.2fs（女孩童声0.8+延迟0.7~1.1+飞行0.65≈2.4s）" % (t1 - t0))
 	if not bool(vt.get("vase_shattered")):
 		print("THROW FAIL A: 未碎裂")
 		quit(1)
@@ -60,8 +60,8 @@ func _initialize() -> void:
 		return
 	# 落点检查
 	var impact: Vector3 = vt.get("_impact_pos")
-	print("THROW A: 落点=%s（应 y=0.1 路面、z=玩家前方 3.5）" % impact)
-	if absf(impact.y - 0.1) > 0.05 or absf(impact.z - (25.0 - 3.5)) > 0.5:
+	print("THROW A: 落点=%s（应 y=0.16 路面、z=玩家前方 3.5）" % impact)
+	if absf(impact.y - 0.16) > 0.05 or absf(impact.z - (25.0 - 3.5)) > 0.5:
 		print("THROW FAIL A: 落点偏移")
 		quit(1)
 		return

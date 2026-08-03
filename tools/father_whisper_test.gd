@@ -1,6 +1,6 @@
 extends SceneTree
-## 童声事件验证（headless）：测试 A~E。
-## 用程序生成的低音量正弦探针音频验证播放管道；最终童声由用户提供（father_whisper_stream）。
+## 女孩童声事件验证（headless）：测试 A~E。
+## 用程序生成的低音量正弦探针音频验证播放管道；最终女孩童声由用户提供（daughter_whisper_stream）。
 ## 运行：godot --headless --path <project> --script res://tools/father_whisper_test.gd
 
 var main: Node
@@ -13,7 +13,7 @@ var reveal_t := -1.0
 var play_t := -1.0
 
 func _make_probe() -> AudioStreamWAV:
-	# 1s 60Hz 低音量正弦（仅测试播放管道，非最终童声）
+	# 1s 60Hz 低音量正弦（仅测试播放管道，非最终女孩童声）
 	var n := 22050
 	var data := PackedByteArray()
 	data.resize(n * 2)
@@ -39,11 +39,11 @@ func _run() -> void:
 	storm = main.storm
 	buddha = main.buddha
 	fw = main.father_whisper
-	if fw.father_whisper_stream == null:
-		print("WHISPER FAIL: 默认童声资源未加载（setup 应已加载 assets/sounds/father_whisper.ogg）")
+	if fw.daughter_whisper_stream == null:
+		print("WHISPER FAIL: 默认女孩童声资源未加载（setup 应已加载 assets/sounds/daughter_whisper.ogg）")
 		quit(1)
 		return
-	print("WHISPER: 默认童声资源已加载（时长 %.2fs）" % fw.father_whisper_stream.get_length())
+	print("WHISPER: 默认女孩童声资源已加载（时长 %.2fs）" % fw.daughter_whisper_stream.get_length())
 	fw.whisper_played.connect(func() -> void:
 		play_count += 1
 		play_t = Time.get_ticks_msec() / 1000.0)
@@ -94,12 +94,12 @@ func _run() -> void:
 	if play_count < 1:
 		print("WHISPER FAIL A: 未播放"); quit(1); return
 	var delay := play_t - reveal_t
-	print("WHISPER A: 佛影消失→童声延迟=%.2fs（应 0.9~1.2）" % delay)
+	print("WHISPER A: 佛影消失→女孩童声延迟=%.2fs（应 0.9~1.2）" % delay)
 	if delay < 0.9 or delay > 1.2:
 		print("WHISPER FAIL A: 延迟超窗"); quit(1); return
 
 	# ---- 测试 B：声源在玩家左侧世界空间 ----
-	var p: AudioStreamPlayer3D = fw.get_node_or_null("FatherWhisperPlayer")
+	var p: AudioStreamPlayer3D = fw.get_node_or_null("GirlVoicePlayer")
 	if p == null:
 		print("WHISPER FAIL B: 播放器不存在"); quit(1); return
 	var rel: Vector3 = p.global_position - player.global_position
@@ -139,7 +139,7 @@ func _run() -> void:
 		player.global_position = Vector3(0, 0.1, 30.0)
 		player.look_at(buddha.get("buddha_root").global_position if buddha.get("buddha_root") != null else Vector3(0, 30, -120), Vector3.UP)
 		await create_timer(0.5, true).timeout
-	print("WHISPER E: 重复进出后播放次数=%d（应 1） triggered=%s" % [play_count, str(fw.get("father_whisper_triggered"))])
+	print("WHISPER E: 重复进出后播放次数=%d（应 1） triggered=%s" % [play_count, str(fw.get("daughter_whisper_triggered"))])
 	if play_count != 1:
 		print("WHISPER FAIL E: 重复触发"); quit(1); return
 

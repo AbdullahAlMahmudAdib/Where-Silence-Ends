@@ -307,6 +307,36 @@ static func light_pool() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
+## 女孩窗前剪影贴图：年幼女孩上身剪影（头 + 及肩发轮廓 + 直筒上身）。
+## 儿童身高体态、无清晰面孔、不发光；仅以肩部垂发轮廓轻微体现女孩特征，
+## 无夸张裙摆/双马尾等符号化元素。2x 超采样绘制再下采样（软边抗锯齿）。
+static func girl_silhouette() -> ImageTexture:
+	var big := 2
+	var w := 256 * big
+	var h := 400 * big
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var dark := Color(0.012, 0.014, 0.022, 1.0)
+	var cx := 128.0
+	for y in h:
+		for x in w:
+			var px := float(x) / big
+			var py := float(y) / big
+			# 头（儿童头略大）——无面孔，纯剪影
+			var head := Vector2((px - cx) / 36.0, (py - 118.0) / 44.0).length_squared() <= 1.0
+			# 头发：罩住头顶与两侧的椭圆 + 两侧垂发（及肩，不扎辫、无发饰）
+			var hair := Vector2((px - cx) / 42.0, (py - 108.0) / 48.0).length_squared() <= 1.0
+			var hair_l := Vector2((px - (cx - 40.0)) / 17.0, (py - 148.0) / 44.0).length_squared() <= 1.0
+			var hair_r := Vector2((px - (cx + 40.0)) / 17.0, (py - 148.0) / 44.0).length_squared() <= 1.0
+			# 颈 + 直筒上身（微扩，无裙摆；下身被窗台遮挡）
+			var neck := px >= 116.0 and px <= 140.0 and py >= 156.0 and py <= 178.0
+			var torso := py >= 170.0 and py <= 395.0 and absf(px - cx) <= 42.0 + (py - 170.0) / 225.0 * 14.0
+			if head or hair or hair_l or hair_r or neck or torso:
+				img.set_pixel(x, y, dark)
+	img.resize(256, 400)   # 2x 下采样 → 边缘软过渡（不发光，纯暗色剪影）
+	return ImageTexture.create_from_image(img)
+
+
 ## 在木板上绘制文字（路牌）：用离屏 SubViewport 渲染中文文字再合成到木纹上
 func wood_sign_text(text: String, size: Vector2i = Vector2i(512, 256), font_size: int = 110) -> ImageTexture:
 	# 无头（测试/CI）环境没有 GPU 渲染，退化为纯木纹路牌

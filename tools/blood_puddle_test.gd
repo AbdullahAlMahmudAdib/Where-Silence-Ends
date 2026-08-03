@@ -23,7 +23,7 @@ func _initialize() -> void:
 	var player: Node3D = main.player
 	var whisper: Node = main.father_whisper
 	var vt: Node = main.vase_throw
-	whisper.father_whisper_stream = _make_probe(0.5)
+	whisper.daughter_whisper_stream = _make_probe(0.5)
 	vt.whoosh_stream = _make_probe(0.4)
 	vt.impact_stream = _make_probe(0.6)
 	player.global_position = Vector3(0.3, 0.1, 25.0)

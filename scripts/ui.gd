@@ -12,6 +12,7 @@ var _prompt_fade: Tween
 
 var _title: Control
 var _title_label: RichTextLabel
+var _credit_labels: Array = []
 var _toast: Label
 var _prompt: Label
 var _hint: Label
@@ -136,14 +137,14 @@ func _build_title() -> void:
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_title.add_child(bg)
 
-	# 大标题
+	# 大标题《乡间小巷》
 	_title_label = RichTextLabel.new()
 	_title_label.text = "乡间小巷"
 	_title_label.set_anchors_preset(Control.PRESET_CENTER)
 	_title_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_title_label.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_title_label.custom_minimum_size = Vector2(900, 170)
-	_title_label.position = Vector2(-450, -250)
+	_title_label.position = Vector2(-450, -330)
 	_title_label.add_theme_font_override("normal_font", _font(FONT_TITLE, 96, 18))
 	_title_label.add_theme_color_override("default_color", Color(0.84, 0.8, 0.72, 1.0))
 	_title_label.add_theme_color_override("shadow_color", Color(0.0, 0.0, 0.0, 0.85))
@@ -156,38 +157,60 @@ func _build_title() -> void:
 	# 副标题
 	var sub := _make_label("— —  夜  ·  行  — —", _font(FONT_TITLE, 26, 14), Color(0.62, 0.57, 0.5, 0.0), Vector2(600, 50))
 	sub.set_anchors_preset(Control.PRESET_CENTER)
-	sub.position = Vector2(-300, -70)
+	sub.position = Vector2(-300, -258)
 	sub.modulate.a = 0.0
 	_title.add_child(sub)
+
+	# 制作名单（标题显示结束后逐行淡入；严格使用以下署名，不擅自增减）
+	var credits := VBoxContainer.new()
+	credits.name = "Credits"
+	credits.set_anchors_preset(Control.PRESET_CENTER)
+	credits.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	credits.grow_vertical = Control.GROW_DIRECTION_BOTH
+	credits.custom_minimum_size = Vector2(860, 0)
+	credits.position = Vector2(-430, -170)
+	credits.add_theme_constant_override("separation", 12)
+	_title.add_child(credits)
+	var credit_lines: Array = [
+		["导演 / 编剧 / 策划 / 测试", FONT_BODY, 18, Color(0.72, 0.68, 0.6)],
+		["晓圣baby", FONT_TITLE, 30, Color(0.9, 0.84, 0.72)],
+		["程序与技术实现 / 场景与美术 / 声音设计", FONT_BODY, 18, Color(0.72, 0.68, 0.6)],
+		["Deepseek V4 Flash正式版", FONT_TITLE, 30, Color(0.9, 0.84, 0.72)],
+		["使用工具", FONT_BODY, 15, Color(0.55, 0.53, 0.5)],
+		["Godot 4.7", FONT_BODY, 19, Color(0.74, 0.7, 0.62)],
+		["Blender", FONT_BODY, 19, Color(0.74, 0.7, 0.62)],
+		["感谢游玩", FONT_TITLE, 34, Color(0.92, 0.86, 0.72)],
+	]
+	for ln in credit_lines:
+		var cl := _make_label(ln[0], _font(ln[1], ln[2], 2), ln[3])
+		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cl.modulate.a = 0.0
+		credits.add_child(cl)
+		_credit_labels.append(cl)
 
 	# 进入提示
 	var hint := _make_label("按下任意键 开始", _font(FONT_BODY, 19, 3), Color(0.74, 0.7, 0.62, 0.0), Vector2(460, 44))
 	hint.set_anchors_preset(Control.PRESET_CENTER)
-	hint.position = Vector2(-230, 190)
+	hint.position = Vector2(-230, 300)
 	_title.add_child(hint)
 
-	# 页脚
-	var footer := _make_label("v0.1 · 场景预览版", _font(FONT_BODY, 13, 1), Color(0.38, 0.38, 0.4, 0.0), Vector2(320, 30), HORIZONTAL_ALIGNMENT_LEFT)
-	footer.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	footer.offset_left = 26
-	footer.offset_bottom = -58
-	_title.add_child(footer)
-
-	# 入场动画
+	# 入场动画：标题打字 → 稍停 → 标题微暗 → 制作名单逐行淡入 → 进入提示
 	var tw := create_tween()
 	tw.tween_interval(0.35)
 	tw.tween_property(_title_label, "visible_characters", _title_label.get_total_character_count(), 1.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(_title_label, "modulate:a", 1.0, 1.25).from(0.0)
-	tw.tween_interval(0.35)
-	tw.tween_property(sub, "modulate:a", 1.0, 0.7)
+	tw.tween_interval(0.6)
+	tw.tween_property(_title_label, "modulate:a", 0.5, 0.8)
+	tw.parallel().tween_property(sub, "modulate:a", 1.0, 0.6)
+	for i in _credit_labels.size():
+		tw.tween_interval(0.32)
+		tw.tween_property(_credit_labels[i], "modulate:a", 1.0, 0.7).set_trans(Tween.TRANS_SINE)
+	tw.tween_interval(0.6)
 	tw.tween_property(hint, "modulate:a", 1.0, 0.8)
 	# 提示呼吸闪烁
 	var pulse1 := create_tween().set_loops()
 	pulse1.tween_interval(1.6)
 	pulse1.tween_property(hint, "modulate:a", 0.35, 1.0).set_trans(Tween.TRANS_SINE)
-	var pulse2 := create_tween().set_loops()
-	pulse2.tween_interval(1.6)
-	pulse2.tween_property(footer, "modulate:a", 0.7, 1.0).set_trans(Tween.TRANS_SINE)
 
 
 # ---------- HUD ----------
@@ -269,6 +292,14 @@ func _build_pause() -> void:
 	resume.pressed.connect(func():
 		toggle_pause())
 	box.add_child(resume)
+
+	var back_title := _pause_button("返 回 标 题")
+	back_title.pressed.connect(func():
+		# 先解除暂停再重载场景：新场景从标题画面开始，全部事件状态（女孩剪影/台词等）重置
+		get_tree().paused = false
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		get_tree().reload_current_scene())
+	box.add_child(back_title)
 
 	var quit := _pause_button("退 出 游 戏")
 	quit.pressed.connect(func():

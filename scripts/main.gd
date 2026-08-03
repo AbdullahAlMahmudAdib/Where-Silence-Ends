@@ -12,6 +12,7 @@ const StormScript := preload("res://scripts/storm.gd")
 const BuddhaApparitionScript := preload("res://scripts/buddha_apparition_controller.gd")
 const FatherWhisperEventScript := preload("res://scripts/father_whisper_event.gd")
 const VaseThrowEventScript := preload("res://scripts/vase_throw_controller.gd")
+const GirlRevealEventScript := preload("res://scripts/girl_reveal_event.gd")
 
 var player
 var world
@@ -20,8 +21,9 @@ var ambience
 var ui
 var storm
 var buddha
-var father_whisper: Node   # 佛影结束后的一次性左侧童声事件
-var vase_throw: Node       # 童声结束后的一次性左侧花瓶飞入碎裂事件
+var father_whisper: Node   # 佛影结束后的一次性左侧女孩童声事件
+var vase_throw: Node       # 女孩童声结束后的一次性左侧花瓶飞入碎裂事件
+var girl_reveal: Node      # 院门打开后的最终阶段：窗前女儿剪影 + 最终三句台词
 var environment: Environment   # 后期环境（雷暴闪电时临时提曝光）
 var houses: Array = []
 var flicker_lights: Array = []
@@ -67,17 +69,23 @@ func _ready() -> void:
 	buddha.setup(self)
 	add_child(buddha)
 
-	# 佛影结束后的一次性左侧童声事件（监听 buddha_reveal_finished）
+	# 佛影结束后的一次性左侧女孩童声事件（监听 buddha_reveal_finished）
 	father_whisper = FatherWhisperEventScript.new()
 	father_whisper.name = "FatherWhisper"
 	father_whisper.setup(self)
 	add_child(father_whisper)
 
-	# 童声结束后的一次性左侧花瓶飞入碎裂事件（监听 whisper_finished）
+	# 女孩童声结束后的一次性左侧花瓶飞入碎裂事件（监听 whisper_finished）
 	vase_throw = VaseThrowEventScript.new()
 	vase_throw.name = "VaseThrow"
 	vase_throw.setup(self)
 	add_child(vase_throw)
+
+	# 最终阶段：门口 [E] 敲门 → 房屋灯光亮起 → 窗前女儿剪影 + 最终三句台词
+	girl_reveal = GirlRevealEventScript.new()
+	girl_reveal.name = "GirlRevealEvent"
+	girl_reveal.setup(self)
+	add_child(girl_reveal)
 
 	# UI
 	ui = UIScript.new()

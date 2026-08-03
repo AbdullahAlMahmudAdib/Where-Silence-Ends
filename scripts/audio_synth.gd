@@ -218,6 +218,26 @@ static func door_creak_close(seed_val: int = 808) -> AudioStreamWAV:
 	return make_wav(normalize(out, 0.8), false)
 
 
+## 敲门声——两声"咚咚"（木门，低闷厚实；最终阶段门口敲门）
+static func door_knock(seed_val: int = 2102) -> AudioStreamWAV:
+	var n := int(0.45 * SR)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var wood := white_noise(n, seed_val)
+	bandpass(wood, 400.0, 1800.0)
+	for i in n:
+		var t := float(i) / SR
+		# 两声：t=0 与 t=0.22，各为衰减低音（木门共鸣）+ 噪声瞬态（敲击摩擦）
+		var body := 0.0
+		for k: float in [0.0, 0.22]:
+			var dt: float = t - k
+			if dt >= 0.0:
+				body += 0.75 * sin(TAU * 82.0 * dt) * exp(-dt * 26.0)
+		var transient := 0.5 * exp(-t * 30.0) + 0.5 * exp(-maxf(t - 0.22, 0.0) * 30.0)
+		out[i] = body + wood[i] * 0.8 * transient
+	return make_wav(normalize(out, 0.75), false)
+
+
 ## 脚步——柏油/石板路面
 static func footstep_road(seed_val: int = 909) -> AudioStreamWAV:
 	var n := int(0.22 * SR)
