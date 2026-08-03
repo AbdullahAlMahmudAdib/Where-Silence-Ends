@@ -8,6 +8,10 @@ extends Node3D
 const BloodPuddleScript := preload("res://scripts/blood_puddle.gd")
 const LetterPaperScript := preload("res://scripts/letter_paper.gd")
 const LetterUIScript := preload("res://scripts/letter_ui.gd")
+const StickPickupScript := preload("res://scripts/stick_pickup.gd")
+const StickHolderScript := preload("res://scripts/stick_holder.gd")
+
+const STICK_LAMP_INDEX := 3   # "从来的地方数第四盏灯" = 道路起点端（z=110）数第 4 盏（i=3, z=59）
 
 const VASE_GLB := "res://blend/vase_shatter_v001.glb"
 const VASE_ANIM := "VaseAnim"     # 真实动画名（资产检查确认）
@@ -53,6 +57,7 @@ var _blood_root: Node3D          # BloodPuddleRoot
 var _blood_wet: AudioStreamPlayer3D
 
 signal letter_read_first_time   # 纸条首次阅读（仅一次，为下一阶段预留接口）
+signal stick_collected          # 木棍拾取（仅一次，用于后续激活第二盏灯敲树互动）
 
 var letter_available := false   # 血泊渗出后纸条可查看
 var letter_read := false        # 已阅读过（可重复查看）
@@ -60,6 +65,16 @@ var letter_ui_open := false     # 阅读界面是否打开
 var _letter_first_signal_sent := false
 var _letter_paper: Node3D       # LetterInspectTarget（世界纸条）
 var _letter_ui: Control         # 阅读界面（CanvasLayer 下）
+
+var stick_available := false    # 首次读纸条后第四盏灯旁木棍可拾取
+var has_stick := false          # 已拾取木棍（不可重复）
+var _stick_pickup: Node3D       # StickPickup（世界木棍）
+var _stick_holder: Node3D       # HeldItemRoot（第一人称持有）
+var _stick_collected_sent := false
+var _stick_sound: AudioStreamPlayer3D
+## 拾取木棍轻摩擦声（默认使用内置合成音效，可替换）
+@export var stick_pickup_stream: AudioStream
+const DEFAULT_STICK_SOUND := "res://assets/sounds/stick_pickup.wav"
 
 
 func setup(m: Node) -> void:
@@ -72,6 +87,8 @@ func setup(m: Node) -> void:
 		whoosh_stream = load(DEFAULT_WHOOSH)
 	if impact_stream == null:
 		impact_stream = load(DEFAULT_IMPACT)
+	if stick_pickup_stream == null:
+		stick_pickup_stream = load(DEFAULT_STICK_SOUND)
 	# 进入游戏即后台加载碎裂 GLB（触发时通常已就绪，避免投掷瞬间卡顿）
 	ResourceLoader.load_threaded_request(VASE_GLB)
 
@@ -245,13 +262,79 @@ func _on_letter_interacted() -> void:
 	_letter_ui.open()
 
 
-## 首次阅读（仅一次）
+## 首次阅读（仅一次）→ 激活第四盏灯旁木棍
 func _on_letter_first_read() -> void:
 	if _letter_first_signal_sent:
 		return
 	_letter_first_signal_sent = true
 	letter_read_first_time.emit()
-	print("[Letter] 纸条首次阅读完成")
+	stick_available = true
+	_spawn_stick()
+	print("[Letter] 纸条首次阅读完成 → 木棍可拾取")
+
+
+## 生成木棍（StickPickup）：第四盏路灯（lamp_index==3，z=59）灯杆旁路肩
+func _spawn_stick() -> void:
+	if _stick_pickup != null:
+		return
+	var lamp_pos := Vector3.ZERO
+	var found := false
+	if main != null and main.has_method("get") and main.get("world") != null:
+		var world: Node = main.get("world")
+		for l in world.get("lights"):
+			if int(l.get_meta("lamp_index", -1)) == STICK_LAMP_INDEX:
+				lamp_pos = (l as Node3D).global_position
+				found = true
+				break
+	if not found:
+		push_warning("[Stick] 未找到第四盏路灯（lamp_index=3），木棍未生成")
+		return
+	var stick := StickPickupScript.new()
+	stick.name = "StickPickup"
+	add_child(stick)
+	# 灯杆旁路肩（泥土地）：杆在 side*LAMP_X=3.05（i=3 右侧）→ 木棍 x≈3.5、z 略偏后
+	var pole_x := (1.0 if STICK_LAMP_INDEX % 2 == 1 else -1.0) * 3.05
+	stick.global_position = Vector3(pole_x + 0.25, 0.02, lamp_pos.z + 0.6)   # 灯杆旁 0.25m 路肩
+	stick.rotation.y = 0.4
+	stick.setup(self)
+	stick.stick_available = true   # 首次阅读后才可拾取（get_prompt 同时受 letter_read 约束）
+	_stick_pickup = stick
+	stick.stick_picked_up.connect(_on_stick_picked)
+	print("[Stick] 木棍出现：第四盏灯（z=%.0f）旁 %s" % [lamp_pos.z, stick.global_position])
+
+
+## 拾取木棍：置位状态、隐藏世界木棍、显示持有模型、发信号（仅一次）
+func _on_stick_picked() -> void:
+	if has_stick:
+		return
+	has_stick = true
+	if _stick_pickup != null:
+		_stick_pickup.visible = false
+	# 第一人称持有（创建一次；setup 内部已挂到相机下）
+	if _stick_holder == null and _player != null:
+		var cam: Camera3D = _player.get("camera") as Camera3D
+		if cam != null:
+			_stick_holder = StickHolderScript.new()
+			_stick_holder.setup(_player, cam)
+	if _stick_holder != null:
+		_stick_holder.show_stick(true)
+	# 轻木摩擦声（无资源时跳过）
+	if stick_pickup_stream != null:
+		if _stick_sound == null:
+			_stick_sound = AudioStreamPlayer3D.new()
+			_stick_sound.name = "StickPickupSound"
+			_stick_sound.unit_size = 2.0
+			_stick_sound.max_distance = 12.0
+			_stick_sound.volume_db = -6.0
+			add_child(_stick_sound)
+		_stick_sound.stream = stick_pickup_stream
+		_stick_sound.global_position = global_position
+		_stick_sound.play()
+	# stick_collected 仅一次
+	if not _stick_collected_sent:
+		_stick_collected_sent = true
+		stick_collected.emit()
+	print("[Stick] 拾取完成：has_stick=true，持有模型已显示")
 
 
 ## 实例化碎裂 GLB（仅一次）并搭建节点结构

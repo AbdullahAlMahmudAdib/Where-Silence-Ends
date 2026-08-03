@@ -1,0 +1,21 @@
+Godot Engine v4.7.1.stable.mono.official.a13da4feb - https://godotengine.org
+
+STICK: 第四盏灯位置=(1.83, 4.4, 59.0)（应 z≈59、x>0 右侧）
+SCRIPT ERROR: Invalid call. Nonexistent 'bool' constructor.
+   at: _initialize (res://tools/stick_test.gd:51)
+   GDScript backtrace (most recent call first):
+       [0] _initialize (res://tools/stick_test.gd:51)
+[FatherWhisper] 童声播放：位置=(-5.7, 1.455059, 26.0)（左 6m、后 1.0m、高 1.3m）
+[Buddha] 到达第二个路灯（z≤59）→ 生成佛影
+[Buddha] 场景实例化完成，渐进加入 12 个部件（每帧 1 个，分摊 GPU 上传）
+[VaseThrow] 碎裂 GLB 实例化完成：瓶=Vase_Intact 动画=["VaseAnim"]
+[BloodPuddle] 血泊开始：位置=(0.3, 0.165, 21.5)
+WARNING: Nodes with non-equal opposite anchors will have their size overridden after _ready(). 
+If you want to set size, change the anchors or consider using set_deferred().
+   at: _set_size (scene/gui/control.cpp:1519)
+   GDScript backtrace (most recent call first):
+       [0] setup (res://scripts/letter_ui.gd:54)
+       [1] _spawn_letter (res://scripts/vase_throw_controller.gd:249)
+       [2] _shatter_vase (res://scripts/vase_throw_controller.gd:209)
+[Letter] 纸条出现：位置=(0.72, 0.17, 21.78)（花束旁、血泊外）
+[VaseThrow] 撞击碎裂：落点=(0.3, 0.16, 21.5) 动画=VaseAnim

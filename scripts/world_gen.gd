@@ -626,10 +626,10 @@ func _build_streetlights() -> void:
 		var side := -1.0 if i % 2 == 0 else 1.0
 		var broken := i == 4 or i == 9
 		var dead := i == 7
-		_make_light(Vector3(side * LAMP_X, 0, z), side, broken, dead)
+		_make_light(Vector3(side * LAMP_X, 0, z), side, broken, dead, i)
 
 
-func _make_light(pos: Vector3, side: float, broken: bool, dead: bool) -> void:
+func _make_light(pos: Vector3, side: float, broken: bool, dead: bool, lamp_index: int) -> void:
 	var arm_sign := -side  # 灯臂伸向路面方向
 	var pole_mat := StandardMaterial3D.new()
 	pole_mat.albedo_color = Color(0.09, 0.11, 0.14)
@@ -721,6 +721,7 @@ func _make_light(pos: Vector3, side: float, broken: bool, dead: bool) -> void:
 	# 灯光源放在灯泡位置（灯头盒体下方）——若放在灯头之上，开阴影的灯（前两盏）会把
 	# 灯头投影到正下方，形成"灯下圆形暗区"
 	light.position = bulb_pos
+	light.set_meta("lamp_index", lamp_index)   # 稳定标识：从道路起点端（z=110）计数的路灯序号
 	add_child(light)
 	# 坏灯的嗡鸣此时才可播放（节点已在树内）
 	if broken and light.hum_player != null:
