@@ -10,6 +10,7 @@ signal letter_paper_interacted   # 玩家按下 E 交互时发出（由控制器
 const PAPER_SIZE := Vector2(0.10, 0.14)   # 手写纸条尺寸（宽 10cm × 高 14cm）
 
 var letter_available := false
+var _outline: MeshInstance3D   # 黄线轮廓副本（射线命中时显示，平时隐藏）
 
 
 const TILT_DEG := 65.0   # 纸条倾斜立起（靠碎片/花茎支撑观感）——平躺时相机水平射线打不到
@@ -40,6 +41,30 @@ func _ready() -> void:
 	col.position = Vector3(0, 0.30, 0)
 	add_child(col)
 	add_to_group("interactable")
+
+	# 黄线轮廓副本（背面放大细黄边；默认隐藏，射线命中时由 set_outlined 显示）
+	_outline = MeshInstance3D.new()
+	_outline.name = "LetterOutline"
+	var om := PlaneMesh.new()
+	om.size = PAPER_SIZE * 1.14
+	_outline.mesh = om
+	var outline_mat := StandardMaterial3D.new()
+	outline_mat.albedo_color = Color(0.98, 0.80, 0.38, 0.85)   # 克制暖黄
+	outline_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	outline_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	outline_mat.cull_mode = BaseMaterial3D.CULL_FRONT           # 背面放大 → 细黄边
+	outline_mat.roughness = 0.8
+	_outline.material_override = outline_mat
+	_outline.rotation.x = mi.rotation.x
+	_outline.position = mi.position
+	_outline.visible = false
+	add_child(_outline)
+
+
+## 射线命中时显示、移开视线/超距立即隐藏（不闪烁、不常亮）
+func set_outlined(on: bool) -> void:
+	if _outline != null:
+		_outline.visible = on
 
 
 ## 程序生成纸张纹理：米白旧纸 + 纸纹噪点 + 折痕线 + 撕边 + 污渍（原创，无版权问题）

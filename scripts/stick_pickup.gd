@@ -11,6 +11,7 @@ const STICK_R := 0.036      # 粗 7.2cm（足以敲打低处树枝，明显可�
 
 var _controller: Node
 var stick_available := false
+var _outline: MeshInstance3D   # 黄线轮廓副本（射线命中时显示，平时隐藏）
 
 
 func setup(controller: Node) -> void:
@@ -43,6 +44,33 @@ func setup(controller: Node) -> void:
 	col.position = Vector3(0, 0.3, 0)
 	add_child(col)
 	add_to_group("interactable")
+
+	# 黄线轮廓副本（背面放大细黄边；默认隐藏，射线命中时由 set_outlined 显示）
+	_outline = MeshInstance3D.new()
+	_outline.name = "StickOutline"
+	var om := CylinderMesh.new()
+	om.top_radius = STICK_R * 0.8 * 1.12
+	om.bottom_radius = STICK_R * 1.15 * 1.12
+	om.height = STICK_LEN * 1.08
+	om.radial_segments = 8
+	_outline.mesh = om
+	var outline_mat := StandardMaterial3D.new()
+	outline_mat.albedo_color = Color(0.98, 0.80, 0.38, 0.85)   # 克制暖黄
+	outline_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	outline_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	outline_mat.cull_mode = BaseMaterial3D.CULL_FRONT           # 背面放大 → 细黄边
+	outline_mat.roughness = 0.8
+	_outline.material_override = outline_mat
+	_outline.rotation = mi.rotation
+	_outline.position = mi.position
+	_outline.visible = false
+	add_child(_outline)
+
+
+## 射线命中时显示、移开视线/超距立即隐藏（不闪烁、不常亮）
+func set_outlined(on: bool) -> void:
+	if _outline != null:
+		_outline.visible = on
 
 
 func get_prompt() -> String:

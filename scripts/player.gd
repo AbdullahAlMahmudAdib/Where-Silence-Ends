@@ -113,6 +113,7 @@ func _physics_process(delta: float) -> void:
 	_t += delta
 	if not input_enabled:
 		velocity = Vector3.ZERO
+		_clear_outline()   # UI 打开（如纸条阅读）时隐藏轮廓
 		return
 
 	# ---- 移动 ----
@@ -208,6 +209,14 @@ func _on_grass() -> bool:
 	return absf(global_position.x) > 1.9
 
 
+var _outlined_target: Node = null   # 当前显示黄线轮廓的可拾取物（射线命中时）
+
+func _clear_outline() -> void:
+	if _outlined_target != null:
+		if _outlined_target.has_method("set_outlined"):
+			_outlined_target.set_outlined(false)
+		_outlined_target = null
+
 func _check_interact() -> void:
 	if ui == null:
 		return
@@ -215,6 +224,14 @@ func _check_interact() -> void:
 	var text := ""
 	if target != null and target is Node and target.is_in_group("interactable"):
 		text = target.get_prompt() if target.has_method("get_prompt") else "交互"
+		# 黄线轮廓：仅命中可拾取物时显示（移开视线/超距立即隐藏）
+		if _outlined_target != target:
+			_clear_outline()
+			if target.has_method("set_outlined") and text != "":
+				target.set_outlined(true)
+				_outlined_target = target
+	else:
+		_clear_outline()
 	if text != _prompt_shown:
 		_prompt_shown = text
 		ui.set_prompt(text)
