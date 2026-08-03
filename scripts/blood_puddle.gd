@@ -6,7 +6,8 @@ extends Node3D
 
 signal blood_finished   # 全部阶段完成后发出（供花瓶控制器置位 blood_reveal_finished）
 
-const ROAD_OFFSET := 0.005   # 薄平面高于道路表面 5mm（道路 y=0.1 → 0.105，防 Z-fighting）
+const ROAD_SURFACE_Y := 0.16  # 道路表面实际高度（BoxMesh y=0.08 + 半厚 0.08）
+const ROAD_OFFSET := 0.005   # 薄平面高于道路表面 5mm（0.16 → 0.165，防 Z-fighting）
 
 const TEX_INITIAL := "res://assets/textures/blood_initial.png"
 const TEX_MAIN := "res://assets/textures/blood_main.png"
@@ -69,7 +70,7 @@ func _ready() -> void:
 func start_blood(impact: Vector3) -> void:
 	if visible:
 		return
-	global_position = impact + Vector3(0, ROAD_OFFSET, 0)
+	global_position = Vector3(impact.x, ROAD_SURFACE_Y + ROAD_OFFSET, impact.z)   # 贴路面（0.165）
 	visible = true
 	blood_reveal_finished = false
 

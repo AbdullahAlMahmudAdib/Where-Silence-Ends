@@ -27,7 +27,7 @@ const SPIN_TURNS := 1.6           # 飞行旋转圈数（1~2.5）
 const ORIGIN_LEFT := 4.8          # 投掷原点：玩家左侧距离（4~7，贴近视野便于观察轨迹）
 const ORIGIN_HEIGHT := 1.8        # 起始高度（1.4~2.2）
 const IMPACT_FORWARD := 3.5       # 落点：玩家前方距离（3~4.5）
-const ROAD_Y := 0.1               # 道路表面高度
+const ROAD_Y := 0.16              # 道路表面实际高度（BoxMesh y=0.08 + 半厚 0.08）
 
 var main: Node
 var _player: Node3D

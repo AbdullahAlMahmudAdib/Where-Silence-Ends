@@ -47,7 +47,7 @@ func _initialize() -> void:
 	var broot: Node3D = vt.get("_blood_root")
 	var impact: Vector3 = vt.get("_impact_pos")
 	print("BLOOD: 落点=%s 血泊根位置=%s" % [impact, broot.global_position])
-	if absf(broot.global_position.y - (0.1 + 0.005)) > 0.01 or broot.global_position.distance_to(impact) > 0.02:
+	if absf(broot.global_position.y - 0.165) > 0.01 or broot.global_position.distance_to(impact) > 0.02:
 		print("BLOOD FAIL: 位置未对齐/未贴地")
 		quit(1)
 		return
