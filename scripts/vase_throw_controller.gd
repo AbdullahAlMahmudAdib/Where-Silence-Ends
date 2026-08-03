@@ -6,6 +6,8 @@ extends Node3D
 ## 为下一轮血事件预留 blood_reveal_started 状态接口（本轮不实现）。
 
 const BloodPuddleScript := preload("res://scripts/blood_puddle.gd")
+const LetterPaperScript := preload("res://scripts/letter_paper.gd")
+const LetterUIScript := preload("res://scripts/letter_ui.gd")
 
 const VASE_GLB := "res://blend/vase_shatter_v001.glb"
 const VASE_ANIM := "VaseAnim"     # 真实动画名（资产检查确认）
@@ -49,6 +51,15 @@ var blood_reveal_started := false # 血泊渗出已启动（一局一次）
 var blood_reveal_finished := false # 血泊全部阶段完成
 var _blood_root: Node3D          # BloodPuddleRoot
 var _blood_wet: AudioStreamPlayer3D
+
+signal letter_read_first_time   # 纸条首次阅读（仅一次，为下一阶段预留接口）
+
+var letter_available := false   # 血泊渗出后纸条可查看
+var letter_read := false        # 已阅读过（可重复查看）
+var letter_ui_open := false     # 阅读界面是否打开
+var _letter_first_signal_sent := false
+var _letter_paper: Node3D       # LetterInspectTarget（世界纸条）
+var _letter_ui: Control         # 阅读界面（CanvasLayer 下）
 
 
 func setup(m: Node) -> void:
@@ -177,6 +188,8 @@ func _shatter_vase() -> void:
 		blood_reveal_started = true
 		if _blood_root != null:
 			_blood_root.start_blood(_impact_pos)
+			# 纸条：血泊开始渗出 → 纸条出现在花束旁（血泊边缘外）
+			_spawn_letter()
 			# 湿润落地声（极轻；无资源时跳过）
 			if blood_wet_stream != null:
 				if _blood_wet == null:
@@ -195,6 +208,50 @@ func _shatter_vase() -> void:
 ## 血泊完成回调（BloodPuddle 动画结束后）
 func _on_blood_finished() -> void:
 	blood_reveal_finished = true
+
+
+## 生成纸条（LetterInspectTarget）：撞击点旁、花束边、血泊边缘外；位置固定
+func _spawn_letter() -> void:
+	if _letter_paper != null or _impact_pos == Vector3.ZERO:
+		return
+	# 纸条：位于撞击点 +x 侧（花束散落方向），血泊边缘外，贴路面
+	var letter := LetterPaperScript.new()
+	letter.name = "LetterInspectTarget"
+	letter.global_position = Vector3(_impact_pos.x + 0.42, 0.17, _impact_pos.z + 0.28)
+	letter.rotation.y = 0.6
+	add_child(letter)
+	_letter_paper = letter
+	letter.letter_paper_interacted.connect(_on_letter_interacted)
+	# 阅读界面（CanvasLayer 下，UI 不渲染进 3D 空间）
+	var layer := CanvasLayer.new()
+	layer.name = "LetterUI"
+	add_child(layer)
+	var ui := LetterUIScript.new()
+	ui.name = "LetterReadUI"
+	layer.add_child(ui)
+	ui.setup(self, _player)
+	_letter_ui = ui
+	ui.letter_read_first_time.connect(_on_letter_first_read)
+	# 血泊开始渗出后纸条可查看
+	letter.letter_available = true
+	letter_available = true
+	print("[Letter] 纸条出现：位置=%s（花束旁、血泊外）" % letter.global_position)
+
+
+## 玩家按 E 交互纸条 → 打开阅读界面（一局一次界面，可重复阅读）
+func _on_letter_interacted() -> void:
+	if _letter_ui == null or letter_ui_open:
+		return
+	_letter_ui.open()
+
+
+## 首次阅读（仅一次）
+func _on_letter_first_read() -> void:
+	if _letter_first_signal_sent:
+		return
+	_letter_first_signal_sent = true
+	letter_read_first_time.emit()
+	print("[Letter] 纸条首次阅读完成")
 
 
 ## 实例化碎裂 GLB（仅一次）并搭建节点结构
