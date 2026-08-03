@@ -22,7 +22,7 @@ var _trigger2_done := false
 
 
 func _ready() -> void:
-	process_mode = Node.PROCESS_MODE_ALWAYS
+	process_mode = Node.PROCESS_MODE_PAUSABLE  # 暂停菜单时环境声（蟋蟀/蝉）一并停止
 
 	_crickets = AudioStreamPlayer.new()
 	_crickets.bus = BUS

@@ -31,7 +31,7 @@ func gust_level() -> float:
 
 
 func _ready() -> void:
-	process_mode = Node.PROCESS_MODE_ALWAYS  # 暂停菜单时风声不断
+	process_mode = Node.PROCESS_MODE_PAUSABLE  # 暂停菜单时风声一并停止（避免低频轰鸣单独暴露成"直升机声"）
 
 	# 三层风：距离越远越低沉（空间深度）
 	var layers := [
