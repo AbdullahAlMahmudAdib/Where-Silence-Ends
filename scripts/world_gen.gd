@@ -660,6 +660,7 @@ func _make_light(pos: Vector3, side: float, broken: bool, dead: bool) -> void:
 	head.mesh = hm
 	head.material_override = pole_mat
 	head.position = pos + Vector3(arm_sign * 1.28, 4.5, 0)
+	head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # 灯头装饰件不投阴影（避免灯下暗区）
 	add_child(head)
 
 	var bulb_pos := pos + Vector3(arm_sign * 1.22, 4.4, 0)
@@ -679,6 +680,7 @@ func _make_light(pos: Vector3, side: float, broken: bool, dead: bool) -> void:
 	bulb.mesh = bm
 	bulb.material_override = bulb_mat
 	bulb.position = bulb_pos
+	bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # 发光体不投阴影
 	add_child(bulb)
 
 	# 路灯杆碰撞
@@ -716,7 +718,9 @@ func _make_light(pos: Vector3, side: float, broken: bool, dead: bool) -> void:
 	light.light_energy = 1.6
 	light.omni_range = 10.0
 	light.omni_attenuation = 0.45   # 0.9 衰减过强（灯高 4.4m 时地面光强仅 ~4%）；0.45 下地面 ~13% 真实照亮
-	light.position = bulb_pos + Vector3(0, 0.15, 0)
+	# 灯光源放在灯泡位置（灯头盒体下方）——若放在灯头之上，开阴影的灯（前两盏）会把
+	# 灯头投影到正下方，形成"灯下圆形暗区"
+	light.position = bulb_pos
 	add_child(light)
 	# 坏灯的嗡鸣此时才可播放（节点已在树内）
 	if broken and light.hum_player != null:
