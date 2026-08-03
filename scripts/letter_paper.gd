@@ -1,14 +1,14 @@
 class_name LetterPaper
-extends Node3D
+extends StaticBody3D
 ## 血泊旁的纸条世界物件：旧作业本撕纸（程序纹理：纸纹/折痕/撕边/污渍）、
 ## 湿塑料感材质（roughness 低、无发光）、加入 interactable 组供玩家射线交互。
+## 根节点即 StaticBody3D：射线命中本节点 → get_prompt()/interact() 直接可用。
 ## 位置固定（撞击点旁、花束边、血泊外），不随碎片漂移。
 
 signal letter_paper_interacted   # 玩家按下 E 交互时发出（由控制器打开阅读 UI）
 
 const PAPER_SIZE := Vector2(0.10, 0.14)   # 手写纸条尺寸（宽 10cm × 高 14cm）
 
-var _collider: StaticBody3D
 var letter_available := false
 
 
@@ -31,18 +31,15 @@ func _ready() -> void:
 	mi.rotation.x = deg_to_rad(TILT_DEG)   # 倾斜立起（纸片底部贴地）
 	add_child(mi)
 
-	# 交互碰撞体（射线检测）：0.6m 高的隐形宽容盒（视觉纸条仅 0.3m）——
+	# 交互碰撞体：0.6m 高的隐形宽容盒（视觉纸条仅 0.3m）——
 	# 玩家在 1.5~2m 外自然低头看向地面即可命中，无需几乎垂直俯视
-	_collider = StaticBody3D.new()
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(0.25, 0.60, 0.25)
 	col.shape = shape
 	col.position = Vector3(0, 0.30, 0)
-	_collider.add_child(col)
-	add_child(_collider)
-	_collider.add_to_group("interactable")
-	add_to_group("interactable")   # 根节点也标记（测试与外部检查用；射线实际命中碰撞体）
+	add_child(col)
+	add_to_group("interactable")
 
 
 ## 程序生成纸张纹理：米白旧纸 + 纸纹噪点 + 折痕线 + 撕边 + 污渍（原创，无版权问题）
