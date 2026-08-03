@@ -61,6 +61,7 @@ var _blood_wet: AudioStreamPlayer3D
 signal letter_read_first_time   # 纸条首次阅读（仅一次，为下一阶段预留接口）
 signal stick_collected          # 木棍拾取（仅一次，用于后续激活第二盏灯敲树互动）
 signal courtyard_key_collected  # 钥匙拾取（仅一次，为后续院门事件预留接口）
+signal courtyard_gate_opened_signal  # 院门完全打开（仅一次，供下一阶段房门敲门事件使用）
 
 var letter_available := false   # 血泊渗出后纸条可查看
 var letter_read := false        # 已阅读过（可重复查看）
@@ -83,6 +84,12 @@ var has_courtyard_key := false  # 持有院门钥匙
 var _tree_key: Node3D           # TreeKeyEvent（敲树互动）
 var _key_pickup: Node3D         # KeyPickup（世界钥匙）
 var _key_pick_sound: AudioStreamPlayer3D
+
+## 院门状态链：unlock_started（开始解锁）→ unlocked（锁已开）→ opened（门已完全打开）
+var courtyard_gate_unlock_started := false
+var courtyard_gate_unlocked := false
+var courtyard_gate_opened := false
+var _courtyard_gate: Node3D     # CourtyardGate（红灯笼户院墙门）
 var _key_collected_sent := false
 ## 拾取木棍轻摩擦声（默认使用内置合成音效，可替换）
 @export var stick_pickup_stream: AudioStream
@@ -108,6 +115,7 @@ func setup(m: Node) -> void:
 		key_pick_stream = load(DEFAULT_KEY_PICK)
 	# 进入游戏即后台加载碎裂 GLB（触发时通常已就绪，避免投掷瞬间卡顿）
 	ResourceLoader.load_threaded_request(VASE_GLB)
+	_setup_courtyard_gate()
 
 
 ## 童声播放完成 → 置位防重复 → 等待 0.7~1.1s → 投掷
@@ -373,6 +381,21 @@ func _on_stick_picked() -> void:
 	print("[Stick] 拾取完成：has_stick=true，持有模型已显示")
 
 
+## 院墙门：world_gen 已在红灯笼户正对处建好门洞与门体，这里接上玩家与状态
+func _setup_courtyard_gate() -> void:
+	if _courtyard_gate != null:
+		return
+	if main == null or main.get("world") == null:
+		return
+	var gate: Node3D = main.get("world").get("courtyard_gate")
+	if gate == null:
+		push_warning("[Gate] 未找到院门（world.courtyard_gate），跳过")
+		return
+	gate.setup(self, _player)
+	_courtyard_gate = gate
+	print("[Gate] 院门就绪：%s 锁位=%s" % [gate.name, gate.get("lock").global_position])
+
+
 ## 敲树掉钥匙：选第二盏灯（出生点往前数第 2 盏 = lamp_index 3、z=59）最近的树，
 ## 建叶丛交互区与隐藏钥匙
 func _setup_tree_key() -> void:
@@ -395,6 +418,7 @@ func _setup_tree_key() -> void:
 	add_child(key)
 	key.global_position = tke.get("_interact_point").global_position + Vector3(0, 0.05, 0)
 	tke.set("_key", key)
+	_key_pickup = key   # 拾取后销毁世界钥匙（此前未赋值，拾取后钥匙残留在原地）
 	_tree_key = tke
 	key.key_picked_up.connect(_on_key_picked)
 	# 敲树声音

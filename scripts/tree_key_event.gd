@@ -195,7 +195,11 @@ func _drop_key() -> void:
 	tw.tween_property(_key, "global_position:y", 0.21, 0.1)
 	tw.tween_property(_key, "global_position:y", 0.29, 0.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_key, "global_position:y", 0.21, 0.09)
-	tw.tween_callback(_on_key_landed)
+	tw.tween_callback(func() -> void:
+		# 落地归零：掉落旋转 z=2.4（137.5°）会让碰撞盒横躺、盒顶仅 0.25m，
+		# 玩家低头 35° 射线在 1.5m 处高度 0.57m 会从盒顶上方飞过（拾取不到）
+		_key.rotation = Vector3.ZERO
+		_on_key_landed())
 	_play_drop_sound()
 
 

@@ -5,6 +5,7 @@ extends Node3D
 
 const LeafSystemScript := preload("res://scripts/leaf_system.gd")
 const DoorScript := preload("res://scripts/door.gd")
+const CourtyardGateScript := preload("res://scripts/courtyard_gate.gd")
 const LightFlickerScript := preload("res://scripts/light_flicker.gd")
 const WindowGlowScript := preload("res://scripts/window_glow.gd")
 const TextureGenScript := preload("res://scripts/texture_gen.gd")
@@ -48,6 +49,7 @@ var wet_mats: Array = []         # 湿润材质注册表：[mat, kind, base_roug
 var special_house: Node3D        # 红灯笼那户人家（雷暴叙事引导定位用）
 var special_door: Node3D         # 该户门口木门（阵风微开）
 var special_lantern: Node3D      # 该户红灯笼（雷暴中摇摆）
+var courtyard_gate: Node3D       # 院墙门（CourtyardGate，红灯笼户正对处）
 var _t := 0.0
 
 
@@ -57,6 +59,7 @@ func build() -> void:
 	_build_trees()
 	_build_houses()
 	_build_boundary_walls()
+	_build_courtyard_gate()
 	_build_streetlights()
 	_build_puzzle_tree()
 	_build_scatter()
@@ -82,22 +85,33 @@ func _build_puzzle_tree() -> void:
 # ---------- 两侧连续矮砖墙：每块砖独立建模摆放（MultiMesh 合并渲染），错缝顺砌 ----------
 func _build_boundary_walls() -> void:
 	_build_brick_wall(-(ROAD_HALF + 1.1), -107.0, 107.0)  # 左侧：路肩外 1.1m
-	_build_brick_wall(ROAD_HALF + 1.1, -107.0, 107.0)     # 右侧：路肩外 1.1m
+	# 右侧：特殊户（红灯笼，z=-2.0）正对处开院门门洞（z∈[-3.5,-0.5]，宽 3.0m，正对房屋正门）
+	_build_brick_wall(ROAD_HALF + 1.1, -107.0, 107.0, [-3.5, -0.5])
 
 
-func _build_brick_wall(wx: float, z0: float, z1: float) -> void:
+func _build_brick_wall(wx: float, z0: float, z1: float, gap: Array = []) -> void:
+	# 缺口：gap=[gap_z0, gap_z1] 在墙中开一段门洞（碰撞/视觉均断开）
+	var segs: Array = []
+	if gap.is_empty():
+		segs = [[z0, z1]]
+	else:
+		if gap[0] > z0:
+			segs.append([z0, gap[0]])
+		if gap[1] < z1:
+			segs.append([gap[1], z1])
 	# 墙体基础：一块深色平面（灰缝底色），砖块凸出其上，砖缝由底色形成
 	var mortar_mat := StandardMaterial3D.new()
 	mortar_mat.albedo_color = Color(0.16, 0.16, 0.18)
 	mortar_mat.roughness = 1.0
 	wet_mats.append([mortar_mat, "mortar", 1.0, mortar_mat.albedo_color])
-	var back := MeshInstance3D.new()
-	var back_mesh := BoxMesh.new()
-	back_mesh.size = Vector3(0.16, 1.05, z1 - z0)
-	back_mesh.material = mortar_mat
-	back.mesh = back_mesh
-	back.position = Vector3(wx, 0.525, (z0 + z1) * 0.5)
-	add_child(back)
+	for seg in segs:
+		var back := MeshInstance3D.new()
+		var back_mesh := BoxMesh.new()
+		back_mesh.size = Vector3(0.16, 1.05, seg[1] - seg[0])
+		back_mesh.material = mortar_mat
+		back.mesh = back_mesh
+		back.position = Vector3(wx, 0.525, (seg[0] + seg[1]) * 0.5)
+		add_child(back)
 
 	# 砖材质：青砖旧化纹理，亮度足够；带按世界高度的湿润着色（雷暴时只湿下部）
 	var brick_mat := ShaderMaterial.new()
@@ -127,6 +141,8 @@ func _build_brick_wall(wx: float, z0: float, z1: float) -> void:
 			var z := z0 - 0.39 + b * 0.78 + off
 			if z > z1 + 0.7:
 				continue
+			if not gap.is_empty() and z > gap[0] - 0.5 and z < gap[1] + 0.5:
+				continue  # 门洞缺口：不铺砖
 			# 每块砖独立建模：凸出幅度（关键！形成砖缝阴影）、旋转、尺寸、颜色
 			var xform := Transform3D(
 				Basis.from_euler(Vector3(0, randf_range(-0.04, 0.04), 0)),
@@ -154,6 +170,9 @@ func _build_brick_wall(wx: float, z0: float, z1: float) -> void:
 	wet_mats.append([cap_mat, "cap", 0.9, cap_mat.albedo_color])
 	var z := z0
 	while z < z1:
+		if not gap.is_empty() and z + 1.6 > gap[0] and z + 1.6 < gap[1]:
+			z += 3.2
+			continue  # 门洞缺口：不铺压顶石
 		var cap := MeshInstance3D.new()
 		var cm := BoxMesh.new()
 		cm.size = Vector3(0.42, 0.13, 3.2)
@@ -164,15 +183,28 @@ func _build_brick_wall(wx: float, z0: float, z1: float) -> void:
 		add_child(cap)
 		z += 3.2
 
-	# 一条连续碰撞体（保证全程无缺口）
-	var sb := StaticBody3D.new()
-	var col := CollisionShape3D.new()
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(0.8, 1.2, z1 - z0)
-	col.shape = shape
-	col.position = Vector3(wx, 0.6, (z0 + z1) * 0.5)
-	sb.add_child(col)
-	add_child(sb)
+	# 连续碰撞体（有门洞缺口时分段，保证墙体全程无缺口、门洞处畅通）
+	for seg in segs:
+		var sb := StaticBody3D.new()
+		var col := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(0.8, 1.2, seg[1] - seg[0])
+		col.shape = shape
+		col.position = Vector3(wx, 0.6, (seg[0] + seg[1]) * 0.5)
+		sb.add_child(col)
+		add_child(sb)
+
+
+## 红灯笼房屋院墙门：铰链在门洞南端 (GATE_X, 0, -3.5)，门板覆盖门洞 z∈[-3.5,-0.5]、
+## 向院内（+x）开启。墙洞已在 _build_boundary_walls 的 gap 参数中开出。
+func _build_courtyard_gate() -> void:
+	var gate: Node3D = CourtyardGateScript.new()
+	gate.name = "CourtyardGate"
+	gate.position = Vector3(ROAD_HALF + 1.1, 0.0, -3.5)   # 铰链 = 门洞南端
+	add_child(gate)
+	gate.register_wet(wet_mats)   # 门板材质加入雷暴湿润（同栅栏）
+	courtyard_gate = gate
+	print("[World] 院门已生成：%s（铰链 %s）" % [gate.name, gate.position])
 
 
 # ---------- 地面 ----------
