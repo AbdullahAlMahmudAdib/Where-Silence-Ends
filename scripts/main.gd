@@ -57,7 +57,7 @@ func _ready() -> void:
 	storm.setup(self)
 	add_child(storm)
 
-	# 佛影事件（暴雨稳定后，玩家望向左侧树林时一次性显现）
+	# 佛影事件（暴雨稳定后，玩家朝道路前方望时一次性显现）
 	buddha = BuddhaApparitionScript.new()
 	buddha.name = "BuddhaApparition"
 	buddha.setup(self)

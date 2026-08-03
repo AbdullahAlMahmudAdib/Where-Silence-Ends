@@ -1,3 +1,7 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
+
+# 本地素材包与 Blender 中间工程（不入库）
+downloads/
+blend/
