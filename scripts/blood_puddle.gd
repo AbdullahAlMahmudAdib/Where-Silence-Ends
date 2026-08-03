@@ -37,7 +37,7 @@ func _make_plane(name: String, size: Vector2, tex_path: String, roughness: float
 	mat.roughness = roughness               # 湿润感（低粗糙 → 克制高光）
 	mat.metallic = 0.0
 	mi.material_override = mat
-	mi.rotation.x = -PI / 2.0               # 平面水平（法线向上）
+	# PlaneMesh 默认水平（XZ 面、法线 +Y），不需要旋转——勿加 rotation.x 否则平面竖立
 	add_child(mi)
 	return mi
 
@@ -56,9 +56,9 @@ func _ready() -> void:
 	var rb := _make_plane("BloodRunnelB", Vector2(0.9, 0.22), TEX_RUNNEL, 0.42)
 	_runnel_b = rb
 	_runnel_b_mat = rb.material_override as StandardMaterial3D
-	# 流痕沿道路方向（-z）
-	_runnel_a.rotation.z = PI / 2.0   # 纹理长轴（+x）转到 -z
-	_runnel_b.rotation.z = PI / 2.0
+	# 流痕沿道路方向（-z）：绕法线轴（Y）旋转平面内方向，保持水平
+	_runnel_a.rotation.y = PI / 2.0    # 纹理长轴（+x）转到 -z
+	_runnel_b.rotation.y = PI / 2.0
 	_runnel_a.position = Vector3(0.25, 0, -0.55)
 	_runnel_b.position = Vector3(-0.35, 0, -0.35)
 	_runnel_a.scale = Vector3(0.3, 1.0, 0.3)
