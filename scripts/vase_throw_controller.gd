@@ -103,14 +103,14 @@ func _start_throw() -> void:
 		if mi != null and mi != _vase_intact:
 			mi.visible = false
 
-	# 破风声（跟随飞行）
+	# 破风声（跟随飞行）——音量适中（低于撞击声，高于环境）
 	if whoosh_stream != null:
 		if _whoosh == null:
 			_whoosh = AudioStreamPlayer3D.new()
 			_whoosh.name = "VaseWhooshPlayer"
 			_whoosh.unit_size = 2.0
 			_whoosh.max_distance = 20.0
-			_whoosh.volume_db = -10.0
+			_whoosh.volume_db = -2.0
 			add_child(_whoosh)
 		_whoosh.stream = whoosh_stream
 		_whoosh.global_position = _flight_root.global_position
@@ -150,14 +150,14 @@ func _shatter_vase() -> void:
 	if _ap != null and _ap.has_animation(VASE_ANIM):
 		_ap.play(VASE_ANIM)
 		_ap.seek(0.0, true)
-	# 撞击声（固定落点）
+	# 撞击声（固定落点）——明显大于童声（3.5m 处净 +8dB 相对音频电平）
 	if impact_stream != null:
 		if _impact_player == null:
 			_impact_player = AudioStreamPlayer3D.new()
 			_impact_player.name = "VaseImpactPlayer"
 			_impact_player.unit_size = 2.0
 			_impact_player.max_distance = 30.0
-			_impact_player.volume_db = -4.0
+			_impact_player.volume_db = 8.0
 			add_child(_impact_player)
 		_impact_player.stream = impact_stream
 		_impact_player.global_position = _impact_pos

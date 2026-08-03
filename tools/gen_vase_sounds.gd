@@ -62,6 +62,9 @@ func _impact() -> PackedFloat32Array:
 		var t := float(i) / SR
 		var nz := rng.randf_range(-1, 1)
 		out[int(0.25 * SR) + i] += nz * exp(-t * 8.0) * 0.25
+	# 提响 +6dB（撞击声需明显大于童声；峰值截幅留给播放器控制）
+	for i in n:
+		out[i] *= 2.0
 	return out
 
 ## 破风声：带通噪声扫频（"嗖"），0.5s 渐入渐出
@@ -80,6 +83,9 @@ func _whoosh() -> PackedFloat32Array:
 		# 慢速幅度起伏（风声感）
 		env *= 0.6 + 0.4 * sin(TAU * 9.0 * t)
 		out[i] = nz * env * 0.5
+	# 提响 +4.5dB
+	for i in n:
+		out[i] *= 1.68
 	return out
 
 func _initialize() -> void:
