@@ -39,7 +39,11 @@ func _run() -> void:
 	storm = main.storm
 	buddha = main.buddha
 	fw = main.father_whisper
-	fw.father_whisper_stream = _make_probe()
+	if fw.father_whisper_stream == null:
+		print("WHISPER FAIL: 默认童声资源未加载（setup 应已加载 assets/sounds/father_whisper.ogg）")
+		quit(1)
+		return
+	print("WHISPER: 默认童声资源已加载（时长 %.2fs）" % fw.father_whisper_stream.get_length())
 	fw.whisper_played.connect(func() -> void:
 		play_count += 1
 		play_t = Time.get_ticks_msec() / 1000.0)

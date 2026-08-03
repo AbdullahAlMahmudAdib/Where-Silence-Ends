@@ -10,7 +10,8 @@ func _initialize() -> void:
 	var fw: Node = main.father_whisper
 	var play_count := 0
 	fw.whisper_played.connect(func() -> void: play_count += 1)
-	# 模拟：风暴 active + 佛影消失信号（stream 保持 null）
+	fw.father_whisper_stream = null   # 显式清空资源，验证空资源安全跳过路径
+	# 模拟：风暴 active + 佛影消失信号（stream 为 null）
 	main.storm.set("state", 2)
 	fw._on_reveal_finished()
 	await create_timer(2.0, true).timeout

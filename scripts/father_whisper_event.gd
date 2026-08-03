@@ -9,8 +9,9 @@ extends Node
 ##   不以任何合成音冒充。
 signal whisper_played   # 验证用：童声实际开始播放时发出
 
-## 最终童声"爸爸……"资源（约 0.6~1.1s；由用户提供，未配置时跳过播放并警告）
+## 最终童声"爸爸……"资源（约 0.6~1.1s；默认使用内置生成音频，可在编辑器拖入替换）
 @export var father_whisper_stream: AudioStream
+const DEFAULT_WHISPER_STREAM := "res://assets/sounds/father_whisper.ogg"
 
 const WHISPER_DELAY_MIN := 0.9    # 佛影消失（T=0）到童声的延迟下限
 const WHISPER_DELAY_MAX := 1.2    # 延迟上限
@@ -31,6 +32,9 @@ func setup(m: Node) -> void:
 	_storm = m.get("storm")
 	var buddha: Node = m.get("buddha")
 	buddha.buddha_reveal_finished.connect(_on_reveal_finished)
+	# 未显式配置时使用内置生成音频（可被 @export 覆盖）
+	if father_whisper_stream == null:
+		father_whisper_stream = load(DEFAULT_WHISPER_STREAM)
 
 
 ## 佛影消失信号：满足触发条件则置位并进入延时（不在此刻播放）
