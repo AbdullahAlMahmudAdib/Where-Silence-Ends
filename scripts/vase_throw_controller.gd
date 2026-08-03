@@ -217,9 +217,9 @@ func _spawn_letter() -> void:
 	# 纸条：位于撞击点 +x 侧（花束散落方向），血泊边缘外，贴路面
 	var letter := LetterPaperScript.new()
 	letter.name = "LetterInspectTarget"
+	add_child(letter)   # 先入树再设世界位置（未入树时 global_position 无效）
 	letter.global_position = Vector3(_impact_pos.x + 0.42, 0.17, _impact_pos.z + 0.28)
 	letter.rotation.y = 0.6
-	add_child(letter)
 	_letter_paper = letter
 	letter.letter_paper_interacted.connect(_on_letter_interacted)
 	# 阅读界面（CanvasLayer 下，UI 不渲染进 3D 空间）
