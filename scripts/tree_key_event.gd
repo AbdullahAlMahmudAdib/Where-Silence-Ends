@@ -178,7 +178,8 @@ func _drop_key() -> void:
 	if _key == null or _tree == null:
 		return
 	var start := _interact_point.global_position
-	var end := Vector3(_tree.global_position.x + 2.6, 0.16, _tree.global_position.z + 0.4)
+	# 落地 y=0.21：路面 0.16 + 钥匙柄偏移 0.035 + 微抬——贴地不埋
+	var end := Vector3(_tree.global_position.x + 2.6, 0.21, _tree.global_position.z + 0.4)
 	_key.global_position = start
 	_key.visible = true
 	# 抛物线 + 两次小弹
@@ -189,10 +190,10 @@ func _drop_key() -> void:
 		_key.global_position = horiz + arc
 		_key.rotation.z = v * 2.4
 	, 0.0, 1.0, 0.55)
-	tw.tween_property(_key, "global_position:y", 0.35, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_key, "global_position:y", 0.16, 0.1)
-	tw.tween_property(_key, "global_position:y", 0.24, 0.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_key, "global_position:y", 0.16, 0.09)
+	tw.tween_property(_key, "global_position:y", 0.4, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_key, "global_position:y", 0.21, 0.1)
+	tw.tween_property(_key, "global_position:y", 0.29, 0.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_key, "global_position:y", 0.21, 0.09)
 	tw.tween_callback(_on_key_landed)
 	_play_drop_sound()
 

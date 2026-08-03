@@ -123,7 +123,7 @@ func _initialize() -> void:
 		print("KEY FAIL: 钥匙未落地")
 		quit(1)
 		return
-	if absf(key.global_position.y - 0.16) > 0.08:
+	if absf(key.global_position.y - 0.21) > 0.08:
 		print("KEY FAIL: 钥匙未贴地")
 		quit(1)
 		return
