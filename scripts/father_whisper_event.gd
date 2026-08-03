@@ -8,6 +8,7 @@ extends Node
 ## - 最终童声资源由 @export father_whisper_stream 提供；未配置时安全跳过并警告，
 ##   不以任何合成音冒充。
 signal whisper_played   # 验证用：童声实际开始播放时发出
+signal whisper_finished # 童声播放完成（或资源缺失跳过）时发出——供后续花瓶投掷事件监听
 
 ## 最终童声"爸爸……"资源（约 0.6~1.1s；默认使用内置生成音频，可在编辑器拖入替换）
 @export var father_whisper_stream: AudioStream
@@ -52,6 +53,7 @@ func _play_whisper() -> void:
 	await get_tree().create_timer(randf_range(WHISPER_DELAY_MIN, WHISPER_DELAY_MAX)).timeout
 	if father_whisper_stream == null:
 		push_warning("[FatherWhisper] 未配置童声音频资源 father_whisper_stream，已安全跳过播放（事件已触发一次）")
+		whisper_finished.emit()   # 无资源也继续事件链（花瓶投掷不依赖音频存在）
 		return
 
 	# 触发瞬间计算一次声源世界位置：基准为玩家位置（规格公式），方向取相机左右/前方
@@ -82,3 +84,10 @@ func _play_whisper() -> void:
 	_whisper_player.play()
 	whisper_played.emit()
 	print("[FatherWhisper] 童声播放：位置=%s（左 %.0fm、后 %.1fm、高 %.1fm）" % [target, LEFT_DISTANCE, BACK_DISTANCE, VOICE_HEIGHT])
+	# 播放完成时发出 finished（连接一次；重放不重复连接）
+	if not _whisper_player.finished.is_connected(_on_whisper_finished_impl):
+		_whisper_player.finished.connect(_on_whisper_finished_impl)
+
+
+func _on_whisper_finished_impl() -> void:
+	whisper_finished.emit()

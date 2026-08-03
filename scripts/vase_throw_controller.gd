@@ -1,0 +1,197 @@
+class_name VaseThrowEvent
+extends Node3D
+## 一次性"左侧飞入并落地碎裂"事件：监听童声播放完成（whisper_finished）→
+## 等待 0.7~1.1s → 花瓶从玩家左侧树丛后飞入（确定性低抛物线）→ 落在前方道路
+## → 撞击瞬间切换为已有的碎裂动画（播放一次）。一局一次，不依赖运行时物理。
+## 为下一轮血事件预留 blood_reveal_started 状态接口（本轮不实现）。
+
+const VASE_GLB := "res://blend/vase_shatter_v001.glb"
+const VASE_ANIM := "VaseAnim"     # 真实动画名（资产检查确认）
+
+## 破风声 / 撞击碎裂声（正式资源未提供时安全跳过播放并警告；不用合成音冒充）
+@export var whoosh_stream: AudioStream
+@export var impact_stream: AudioStream
+
+const THROW_DELAY_MIN := 0.7      # 童声结束后等待下限
+const THROW_DELAY_MAX := 1.1      # 上限
+const FLIGHT_DURATION := 0.65     # 飞行时长（0.55~0.75）
+const ARC_HEIGHT := 1.1           # 抛物线高度（0.7~1.4）
+const SPIN_TURNS := 1.6           # 飞行旋转圈数（1~2.5）
+const ORIGIN_LEFT := 5.5          # 投掷原点：玩家左侧距离（4~7）
+const ORIGIN_HEIGHT := 1.8        # 起始高度（1.4~2.2）
+const IMPACT_FORWARD := 3.5       # 落点：玩家前方距离（3~4.5）
+const ROAD_Y := 0.1               # 道路表面高度
+
+var main: Node
+var _player: Node3D
+var _throw_origin: Marker3D
+var _impact_point: Marker3D
+var _flight_root: Node3D
+var _shatter_root: Node3D         # GLB 实例（含 Vase_Intact + 碎片 + 花束）
+var _vase_intact: Node3D
+var _ap: AnimationPlayer
+var _whoosh: AudioStreamPlayer3D
+var _impact_player: AudioStreamPlayer3D
+var _impact_pos := Vector3.ZERO   # 撞击瞬间固定的落点（世界坐标）
+var _flight_tween: Tween
+
+var vase_throw_triggered := false # 一局一次
+var vase_in_flight := false
+var vase_shattered := false
+var blood_reveal_started := false # 预留：下一轮渗血事件接口（本轮不实现）
+
+
+func setup(m: Node) -> void:
+	main = m
+	_player = m.get("player") as Node3D
+	var whisper: Node = m.get("father_whisper")
+	whisper.whisper_finished.connect(_on_whisper_finished)
+	# 进入游戏即后台加载碎裂 GLB（触发时通常已就绪，避免投掷瞬间卡顿）
+	ResourceLoader.load_threaded_request(VASE_GLB)
+
+
+## 童声播放完成 → 置位防重复 → 等待 0.7~1.1s → 投掷
+func _on_whisper_finished() -> void:
+	if vase_throw_triggered:
+		return
+	vase_throw_triggered = true
+	await get_tree().create_timer(randf_range(THROW_DELAY_MIN, THROW_DELAY_MAX)).timeout
+	_start_throw()
+
+
+## 触发瞬间计算一次投掷原点与落点（此后固定，不随玩家移动）
+func _compute_points() -> void:
+	if _player == null:
+		return
+	var pl := _player.global_position
+	# 落点：玩家前方 IMPACT_FORWARD 沿道路方向（-z），收敛到道路中轴，贴路面
+	var impact := Vector3(clampf(pl.x, -1.2, 1.2), ROAD_Y, pl.z - IMPACT_FORWARD)
+	# 投掷原点：玩家左侧（相机左方向）5.5m、高 1.8m、略偏后（树丛/黑暗之后）
+	var left := Vector3.LEFT
+	var cam: Camera3D = _player.get("camera") as Camera3D
+	if cam != null:
+		left = -cam.global_transform.basis.x
+	var origin := pl + left * ORIGIN_LEFT + Vector3.UP * ORIGIN_HEIGHT + Vector3(0, 0, 0.8)
+	_throw_origin.global_position = origin
+	_impact_point.global_position = impact
+	_impact_pos = impact
+
+
+func _start_throw() -> void:
+	if _player == null or vase_in_flight:
+		return
+	_ensure_assets()
+	if _shatter_root == null:
+		push_warning("[VaseThrow] GLB 资源未就绪，跳过投掷")
+		return
+	_compute_points()
+	vase_in_flight = true
+
+	# 飞行起始：投掷原点，只显示完整花瓶，碎片隐藏
+	_flight_root.global_position = _throw_origin.global_position
+	_vase_intact.visible = true
+	for c in _shatter_root.find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		if mi != null and mi != _vase_intact:
+			mi.visible = false
+
+	# 破风声（跟随飞行）
+	if whoosh_stream != null:
+		if _whoosh == null:
+			_whoosh = AudioStreamPlayer3D.new()
+			_whoosh.name = "VaseWhooshPlayer"
+			_whoosh.unit_size = 2.0
+			_whoosh.max_distance = 20.0
+			_whoosh.volume_db = -10.0
+			add_child(_whoosh)
+		_whoosh.stream = whoosh_stream
+		_whoosh.global_position = _flight_root.global_position
+		_whoosh.play()
+	else:
+		push_warning("[VaseThrow] 未配置 whoosh_stream（破风声），已跳过")
+
+	# 确定性低抛物线：t 0→1，横向线性 + 弧形抬升 + 旋转
+	var start := _throw_origin.global_position
+	var end := _impact_pos
+	_flight_tween = create_tween()
+	_flight_tween.tween_method(_flight_step.bind(start, end), 0.0, 1.0, FLIGHT_DURATION)
+	_flight_tween.tween_callback(_shatter_vase)
+
+
+## 飞行单步：横向线性 + 弧形抬升 + 翻跟头旋转（碎片根不旋转，撞击无跳变）
+func _flight_step(t: float, start: Vector3, end: Vector3) -> void:
+	var horiz := start.lerp(end, t)
+	var arc := Vector3.UP * (4.0 * ARC_HEIGHT * t * (1.0 - t))
+	_flight_root.global_position = horiz + arc
+	_vase_intact.rotation.x = SPIN_TURNS * TAU * t
+
+
+## 撞击切换：隐藏完整瓶 → 碎裂资产定位落点 → 播放碎裂动画一次
+func _shatter_vase() -> void:
+	if vase_shattered:
+		return
+	vase_in_flight = false
+	_flight_root.global_position = _impact_pos
+	_vase_intact.visible = false
+	# 显示碎片与花束
+	for c in _shatter_root.find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		if mi != null and mi != _vase_intact:
+			mi.visible = true
+	# 碎裂动画重置到起始帧并播放一次
+	if _ap != null and _ap.has_animation(VASE_ANIM):
+		_ap.play(VASE_ANIM)
+		_ap.seek(0.0, true)
+	# 撞击声（固定落点）
+	if impact_stream != null:
+		if _impact_player == null:
+			_impact_player = AudioStreamPlayer3D.new()
+			_impact_player.name = "VaseImpactPlayer"
+			_impact_player.unit_size = 2.0
+			_impact_player.max_distance = 30.0
+			_impact_player.volume_db = -4.0
+			add_child(_impact_player)
+		_impact_player.stream = impact_stream
+		_impact_player.global_position = _impact_pos
+		_impact_player.play()
+	else:
+		push_warning("[VaseThrow] 未配置 impact_stream（碎裂撞击声），已跳过")
+	vase_shattered = true
+	print("[VaseThrow] 撞击碎裂：落点=%s 动画=%s" % [_impact_pos, VASE_ANIM])
+
+
+## 实例化碎裂 GLB（仅一次）并搭建节点结构
+func _ensure_assets() -> void:
+	if _shatter_root != null:
+		return
+	if ResourceLoader.load_threaded_get_status(VASE_GLB) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		return
+	var ps: PackedScene = ResourceLoader.load_threaded_get(VASE_GLB)
+	if ps == null:
+		return
+
+	# 节点结构：VaseThrowEvent / VaseThrowOrigin / VaseImpactPoint / VaseFlightRoot(VaseShatterRoot)
+	_throw_origin = Marker3D.new()
+	_throw_origin.name = "VaseThrowOrigin"
+	add_child(_throw_origin)
+	_impact_point = Marker3D.new()
+	_impact_point.name = "VaseImpactPoint"
+	add_child(_impact_point)
+	_flight_root = Node3D.new()
+	_flight_root.name = "VaseFlightRoot"
+	add_child(_flight_root)
+
+	_shatter_root = ps.instantiate()
+	_shatter_root.name = "VaseShatterRoot"
+	_flight_root.add_child(_shatter_root)
+	# 完整花瓶（GLB 内静态节点）+ 动画播放器
+	_vase_intact = _shatter_root.find_child("Vase_Intact", true, false) as Node3D
+	for c in _shatter_root.find_children("*", "AnimationPlayer", true, false):
+		_ap = c as AnimationPlayer
+		break
+	# 初始：全部隐藏（飞行前不可见）
+	for c in _shatter_root.find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		if mi != null:
+			mi.visible = false
+	print("[VaseThrow] 碎裂 GLB 实例化完成：瓶=%s 动画=%s" % [_vase_intact.name if _vase_intact else "?", _ap.get_animation_list() if _ap else "?"])
