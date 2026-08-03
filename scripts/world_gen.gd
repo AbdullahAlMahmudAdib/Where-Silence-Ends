@@ -796,21 +796,44 @@ func _make_light(pos: Vector3, side: float, broken: bool, dead: bool, lamp_index
 
 
 # ---------- 散落的杂物：全部程序化建模（石块、草丛、树桩、横木、干草堆、石井、石磨）----------
+## 红灯笼房屋区块（院门开启扫过区 + 院内通道）：不生成地面装饰物，防门板穿模
+const GATE_CLEAR_RECT := Rect2(2.5, -5.5, 10.0, 7.0)   # x∈[2.5,12.5], z∈[-5.5,1.5]
+
+func _in_gate_clear(p: Vector3) -> bool:
+	return GATE_CLEAR_RECT.has_point(Vector2(p.x, p.z))
+
+
 func _build_scatter() -> void:
 	for i in 26:
 		var side := 1.0 if randf() < 0.5 else -1.0
-		_make_rock(Vector3(side * randf_range(3.4, 20.0), 0, randf_range(-104.0, 104.0)), randf_range(0.35, 1.1))
+		var p := Vector3(side * randf_range(3.4, 20.0), 0, randf_range(-104.0, 104.0))
+		if _in_gate_clear(p):
+			continue   # 红灯笼房子区块：不生成
+		_make_rock(p, randf_range(0.35, 1.1))
 	for i in 16:
 		var side := 1.0 if randf() < 0.5 else -1.0
-		_make_grass_clump(Vector3(side * randf_range(3.2, 12.0), 0, randf_range(-104.0, 104.0)), randf_range(0.8, 1.6))
+		var p := Vector3(side * randf_range(3.2, 12.0), 0, randf_range(-104.0, 104.0))
+		if _in_gate_clear(p):
+			continue   # 红灯笼房子区块：不生成
+		_make_grass_clump(p, randf_range(0.8, 1.6))
 	for i in 7:
-		_make_stump(Vector3(randf_range(-20.0, 20.0), 0, randf_range(-100.0, 100.0)))
+		var p := Vector3(randf_range(-20.0, 20.0), 0, randf_range(-100.0, 100.0))
+		if _in_gate_clear(p):
+			continue   # 红灯笼房子区块：不生成
+		_make_stump(p)
 	for i in 5:
-		_make_log(Vector3(randf_range(-18.0, 18.0), 0, randf_range(-100.0, 100.0)))
+		var p := Vector3(randf_range(-18.0, 18.0), 0, randf_range(-100.0, 100.0))
+		if _in_gate_clear(p):
+			continue   # 红灯笼房子区块：不生成
+		_make_log(p)
 	for i in 2:
-		_make_haystack(Vector3(4.5 + i * 14.0, 0, -18.0 + i * 47.0), randf_range(0.9, 1.3))
+		var p := Vector3(4.5 + i * 14.0, 0, -18.0 + i * 47.0)
+		if _in_gate_clear(p):
+			continue   # 红灯笼房子区块：不生成
+		_make_haystack(p, randf_range(0.9, 1.3))
 	# 石井（右侧墙边，村里常见的）
-	_build_well(Vector3(3.4, 0, 12.0))
+	if not _in_gate_clear(Vector3(3.4, 0, 12.0)):
+		_build_well(Vector3(3.4, 0, 12.0))
 	# 石磨（左侧墙边）
 	_build_millstone(Vector3(-3.4, 0, -58.0))
 
