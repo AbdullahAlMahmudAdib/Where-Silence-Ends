@@ -178,8 +178,9 @@ func _drop_key() -> void:
 	if _key == null or _tree == null:
 		return
 	var start := _interact_point.global_position
-	# 落地 y=0.21：路面 0.16 + 钥匙柄偏移 0.035 + 微抬——贴地不埋
-	var end := Vector3(_tree.global_position.x + 2.6, 0.21, _tree.global_position.z + 0.4)
+	# 落地 y=0.21：路面 0.16 + 钥匙柄偏移 0.035 + 微抬——贴地不埋；
+	# x=-2.0（树x+3.2）：墙内 0.75m 开阔处，玩家可绕到侧面低头拾取（不贴墙）
+	var end := Vector3(_tree.global_position.x + 3.2, 0.21, _tree.global_position.z + 0.4)
 	_key.global_position = start
 	_key.visible = true
 	# 抛物线 + 两次小弹

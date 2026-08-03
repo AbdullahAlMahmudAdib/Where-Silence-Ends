@@ -132,6 +132,22 @@ func _initialize() -> void:
 		quit(1)
 		return
 
+	# ---- 射线命中验证（1.5m 外低头 35° 应命中钥匙）----
+	var ray := RayCast3D.new()
+	ray.target_position = Vector3(0, -tan(deg_to_rad(35.0)) * 1.5, -1.5)
+	ray.collision_mask = 3
+	get_root().add_child(ray)
+	var kp: Vector3 = key.global_position
+	ray.global_position = Vector3(kp.x, 1.62, kp.z + 1.5)
+	ray.force_raycast_update()
+	var hit = ray.get_collider()
+	var hit_key: bool = hit == key
+	print("KEY: 低头35° 射线命中钥匙=%s" % str(hit_key))
+	if not hit_key:
+		print("KEY FAIL: 钥匙射线不可命中")
+		quit(1)
+		return
+
 	# ---- 拾取钥匙 ----
 	print("KEY: 钥匙提示='%s'" % key.get_prompt())
 	if key.get_prompt() != "[E] 拾取钥匙":

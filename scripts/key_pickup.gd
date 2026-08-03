@@ -35,12 +35,12 @@ func _ready() -> void:
 	stem.rotation.x = deg_to_rad(20.0)
 	add_child(stem)
 
-	# 交互碰撞体（宽容盒）
+	# 交互碰撞体（宽容盒：覆盖地面到 0.9m 高——玩家 1~2m 外低头 35~60° 均可命中）
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(0.25, 0.35, 0.25)
+	shape.size = Vector3(0.3, 0.85, 0.3)
 	col.shape = shape
-	col.position = Vector3(0, 0.18, 0)
+	col.position = Vector3(0, 0.5, 0)
 	add_child(col)
 	add_to_group("interactable")
 
