@@ -12,8 +12,10 @@ var _collider: StaticBody3D
 var letter_available := false
 
 
+const TILT_DEG := 65.0   # 纸条倾斜立起（靠碎片/花茎支撑观感）——平躺时相机水平射线打不到
+
 func _ready() -> void:
-	# 薄纸片：水平平躺（PlaneMesh 默认水平），略高于路面
+	# 薄纸片：倾斜立起（底部贴路面，靠碎片支撑），手电可见、射线可命中
 	var mi := MeshInstance3D.new()
 	mi.name = "LetterMesh"
 	var pm := PlaneMesh.new()
@@ -26,14 +28,17 @@ func _ready() -> void:
 	mat.roughness = 0.3            # 湿塑料表面：手电/闪电照射时轻微反光
 	mat.metallic = 0.0
 	mi.material_override = mat
+	mi.rotation.x = deg_to_rad(TILT_DEG)   # 倾斜立起（纸片底部贴地）
 	add_child(mi)
 
-	# 交互碰撞体（射线检测）
+	# 交互碰撞体（射线检测）：0.6m 高的隐形宽容盒（视觉纸条仅 0.3m）——
+	# 玩家在 1.5~2m 外自然低头看向地面即可命中，无需几乎垂直俯视
 	_collider = StaticBody3D.new()
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(PAPER_SIZE.x, 0.02, PAPER_SIZE.y)
+	shape.size = Vector3(0.25, 0.60, 0.25)
 	col.shape = shape
+	col.position = Vector3(0, 0.30, 0)
 	_collider.add_child(col)
 	add_child(_collider)
 	_collider.add_to_group("interactable")
