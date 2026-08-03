@@ -58,7 +58,7 @@ func setup(controller: Node) -> void:
 	outline_mat.albedo_color = Color(0.98, 0.80, 0.38, 0.85)   # 克制暖黄
 	outline_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	outline_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	outline_mat.cull_mode = BaseMaterial3D.CULL_FRONT           # 背面放大 → 细黄边
+	outline_mat.cull_mode = BaseMaterial3D.CULL_DISABLED         # 双面：从任何角度都可见放大黄边
 	outline_mat.roughness = 0.8
 	_outline.material_override = outline_mat
 	_outline.rotation = mi.rotation

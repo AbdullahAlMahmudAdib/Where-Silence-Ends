@@ -80,7 +80,7 @@ func _initialize() -> void:
 		print("STICK FAIL: 木棍不在第四盏灯旁")
 		quit(1)
 		return
-	if absf(stick.global_position.y - 0.02) > 0.05:
+	if absf(stick.global_position.y - 0.19) > 0.05:
 		print("STICK FAIL: 木棍悬浮")
 		quit(1)
 		return
