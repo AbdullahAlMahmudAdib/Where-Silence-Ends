@@ -94,10 +94,10 @@ func _initialize() -> void:
 
 	# ---- 拾取 ----
 	stick.interact()
-	await process_frame
-	print("STICK: 拾取后 has_stick=%s 世界木棍可见=%s HeldStick=%s 信号=%d" % [
-		str(vt.get("has_stick")), str(stick.visible), str(vt.get("_stick_holder") != null), _stick_signal_count])
-	if not bool(vt.get("has_stick")) or stick.visible or vt.get("_stick_holder") == null or _stick_signal_count != 1:
+	await create_timer(0.2, true).timeout   # 等 queue_free 生效
+	print("STICK: 拾取后 has_stick=%s 世界木棍已移除=%s（碰撞体消失） HeldStick=%s 信号=%d" % [
+		str(vt.get("has_stick")), str(not is_instance_valid(stick) or vt.get("_stick_pickup") == null), str(vt.get("_stick_holder") != null), _stick_signal_count])
+	if not bool(vt.get("has_stick")) or vt.get("_stick_pickup") != null or vt.get("_stick_holder") == null or _stick_signal_count != 1:
 		print("STICK FAIL: 拾取异常")
 		quit(1)
 		return
@@ -109,8 +109,8 @@ func _initialize() -> void:
 	# 持有挂相机下
 	print("STICK: 持有父=%s（应 Camera3D）" % (holder.get_parent().name if holder.get_parent() else "无"))
 
-	# ---- 重复拾取不重复 ----
-	stick.interact()
+	# ---- 重复拾取不重复（木棍已移除：直接调控制器拾取回调验证防重复）----
+	vt._on_stick_picked()
 	await process_frame
 	print("STICK: 重复拾取后 has_stick=%s 信号=%d（应 true/1）" % [str(vt.get("has_stick")), _stick_signal_count])
 	if _stick_signal_count != 1:

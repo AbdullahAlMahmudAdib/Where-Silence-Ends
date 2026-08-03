@@ -327,7 +327,8 @@ func _on_stick_picked() -> void:
 		return
 	has_stick = true
 	if _stick_pickup != null:
-		_stick_pickup.visible = false
+		_stick_pickup.queue_free()   # 移除世界木棍（含碰撞体，不留隐形碰撞）
+		_stick_pickup = null
 	# 第一人称持有（创建一次；setup 内部已挂到相机下）
 	if _stick_holder == null and _player != null:
 		var cam: Camera3D = _player.get("camera") as Camera3D
