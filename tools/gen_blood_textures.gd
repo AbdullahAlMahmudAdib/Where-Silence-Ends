@@ -5,7 +5,7 @@ extends SceneTree
 
 const W := 512
 const H := 512
-const BLOOD := Color(0.32, 0.045, 0.05)   # 暗酒红（低照度近黑）
+const BLOOD := Color(0.50, 0.08, 0.09)   # 暗酒红（反照率提高：月光/环境光下可见，仍非鲜红）
 
 var _rng := RandomNumberGenerator.new()
 
@@ -49,10 +49,10 @@ func _main_pool() -> Image:
 				blob = maxf(blob, 1.0 - d2 / 1.35)
 			# 边缘噪声扰动 → 细分支
 			var edge := _fbm(nx * 1.5 + 5.0, ny * 1.5 + 7.0, 42)
-			var val := blob * 0.75 + edge * 0.25
-			var a := clampf((val - 0.42) / 0.28, 0.0, 1.0)
-			a = pow(a, 0.8)   # 边缘羽化
-			img.set_pixel(x, y, Color(BLOOD.r, BLOOD.g, BLOOD.b, a * 0.92))
+			var val := blob * 0.7 + edge * 0.3
+			var a := clampf((val - 0.30) / 0.3, 0.0, 1.0)   # 阈值降低 → 血泊形状更大更明显
+			a = pow(a, 0.75)   # 边缘羽化
+			img.set_pixel(x, y, Color(BLOOD.r, BLOOD.g, BLOOD.b, a * 0.96))
 	return img
 
 ## 初始小血迹：单个小斑点
@@ -65,8 +65,8 @@ func _initial_pool() -> Image:
 			var dist := sqrt(nx * nx + ny * ny)
 			var edge := _fbm(nx * 2.0 + 3.0, ny * 2.0 + 9.0, 17)
 			var val := (1.0 - dist / 1.0) * 0.8 + edge * 0.2
-			var a := clampf((val - 0.35) / 0.3, 0.0, 1.0)
-			img.set_pixel(x, y, Color(BLOOD.r, BLOOD.g, BLOOD.b, a * 0.95))
+			var a := clampf((val - 0.30) / 0.32, 0.0, 1.0)
+			img.set_pixel(x, y, Color(BLOOD.r, BLOOD.g, BLOOD.b, a * 0.96))
 	return img
 
 ## 雨水流痕：细长条沿一个方向 + 少量分叉

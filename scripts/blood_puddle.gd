@@ -45,8 +45,9 @@ func _make_plane(name: String, size: Vector2, tex_path: String, roughness: float
 func _ready() -> void:
 	visible = false
 	# 节点结构：BloodInitial / BloodMain / BloodRunnelA / BloodRunnelB
-	_initial_mat = _make_plane("BloodInitial", Vector2(0.35, 0.35), TEX_INITIAL, 0.5).material_override as StandardMaterial3D
-	var main_mi := _make_plane("BloodMain", Vector2(1.35, 1.35), TEX_MAIN, 0.32)
+	# 平面尺寸放大：纹理形状占 ~45% → 主血泊实际 ~1.2m（规格 0.8-1.3），初始 ~0.4m
+	_initial_mat = _make_plane("BloodInitial", Vector2(0.6, 0.6), TEX_INITIAL, 0.5).material_override as StandardMaterial3D
+	var main_mi := _make_plane("BloodMain", Vector2(1.8, 1.8), TEX_MAIN, 0.32)
 	_main_mat = main_mi.material_override as StandardMaterial3D
 	_main_plane = main_mi
 	var ra := _make_plane("BloodRunnelA", Vector2(1.5, 0.30), TEX_RUNNEL, 0.38)
@@ -75,12 +76,12 @@ func start_blood(impact: Vector3) -> void:
 	# 阶段 1：初始渗出（碎裂后 0.15~0.3s，0.3~0.5s 淡入）
 	var t1 := create_tween()
 	t1.tween_interval(randf_range(0.15, 0.30))
-	t1.tween_property(_initial_mat, "albedo_color:a", 0.9, randf_range(0.3, 0.5))
+	t1.tween_property(_initial_mat, "albedo_color:a", 0.95, randf_range(0.3, 0.5))
 
 	# 阶段 2：主血泊形成（0.6~0.9s 后开始，1.8~2.8s 形成：alpha 渐入 + 尺寸缓慢扩散）
 	var t2 := create_tween()
 	t2.tween_interval(randf_range(0.6, 0.9))
-	t2.tween_property(_main_mat, "albedo_color:a", 0.75, 1.5)
+	t2.tween_property(_main_mat, "albedo_color:a", 0.92, 1.5)
 	t2.parallel().tween_property(_main_plane, "scale", Vector3.ONE, 2.3)
 
 	# 阶段 3：雨水流痕（主血泊基本形成后，1.0~1.8s 延伸）
