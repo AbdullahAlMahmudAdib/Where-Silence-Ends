@@ -10,6 +10,7 @@ const AmbienceScript := preload("res://scripts/ambience.gd")
 const UIScript := preload("res://scripts/ui.gd")
 const StormScript := preload("res://scripts/storm.gd")
 const BuddhaApparitionScript := preload("res://scripts/buddha_apparition_controller.gd")
+const FatherWhisperEventScript := preload("res://scripts/father_whisper_event.gd")
 
 var player
 var world
@@ -18,6 +19,7 @@ var ambience
 var ui
 var storm
 var buddha
+var father_whisper: Node   # 佛影结束后的一次性左侧童声事件
 var environment: Environment   # 后期环境（雷暴闪电时临时提曝光）
 var houses: Array = []
 var flicker_lights: Array = []
@@ -62,6 +64,12 @@ func _ready() -> void:
 	buddha.name = "BuddhaApparition"
 	buddha.setup(self)
 	add_child(buddha)
+
+	# 佛影结束后的一次性左侧童声事件（监听 buddha_reveal_finished）
+	father_whisper = FatherWhisperEventScript.new()
+	father_whisper.name = "FatherWhisper"
+	father_whisper.setup(self)
+	add_child(father_whisper)
 
 	# UI
 	ui = UIScript.new()

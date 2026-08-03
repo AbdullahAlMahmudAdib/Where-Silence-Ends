@@ -1,5 +1,6 @@
 class_name BuddhaApparition
 extends Node3D
+signal buddha_reveal_finished   # 佛影第二闪完全结束、重新被黑暗与雨雾吞没时发出（T=0，供后续事件监听）
 ## 雷暴中的雾中佛影（一次性事件，绝不重复触发）。
 ##
 ## 佛像 = 临时远景轮廓代理 Buddha_Proxy_v002（非正式模型！仅用于验证
@@ -253,6 +254,7 @@ func _do_reveal_flash() -> void:
 	tw.tween_callback(func(): _set_flash(1.3))
 	tw.tween_interval(0.20)
 	tw.tween_callback(func(): _set_flash(0.0))
+	tw.tween_callback(func(): buddha_reveal_finished.emit())   # T=0：佛影重新被黑暗吞没
 	if not _fade_started:
 		_fade_started = true
 		var ft := create_tween()
