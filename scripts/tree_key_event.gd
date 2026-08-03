@@ -23,6 +23,7 @@ var _leaves: Array = []    # 落叶节点
 var tree_hit := false
 var key_drop_started := false
 var key_dropped := false
+var _timer := 0.0   # 距离播报计时
 
 @export var tree_swish_stream: AudioStream
 @export var key_drop_stream: AudioStream
@@ -66,6 +67,21 @@ func pick_tree(world: Node) -> bool:
 	_tree.set_meta("puzzle_key_tree", true)   # 稳定标识：仅此树可触发
 	print("[TreeKey] 指定树：位置=%s（距第二盏灯 z=%.0f 最近）" % [_tree.global_position, lamp_z])
 	return true
+
+
+## 实时播报：树存在且未敲打时，每 0.5s 在终端打印玩家与指定树的距离和方位（帮助定位）
+func _process(delta: float) -> void:
+	if _tree == null or tree_hit or _player == null:
+		return
+	_timer += delta
+	if _timer < 0.5:
+		return
+	_timer = 0.0
+	var rel: Vector3 = _tree.global_position - _player.global_position
+	var fwd: Vector3 = -_player.global_transform.basis.z
+	var ahead := "前方" if rel.dot(fwd) > 0.0 else "后方"
+	var side := "左" if rel.cross(fwd).y > 0.0 else "右"
+	print("[TreeKey] 敲树距离 %.1fm（%s%s）— 树在第二盏灯（z=59）附近，低枝叶丛在墙内 2.2m 高处" % [rel.length(), ahead, side])
 
 
 ## 建立叶丛交互区（墙内低枝处：玩家站墙边可命中，不被墙挡射线）
