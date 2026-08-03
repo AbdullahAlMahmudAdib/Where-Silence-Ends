@@ -238,6 +238,27 @@ static func door_knock(seed_val: int = 2102) -> AudioStreamWAV:
 	return make_wav(normalize(out, 0.75), false)
 
 
+## 敲门声——三声"咚"（最终阶段敲门：t=0 / 0.28 / 0.56，三次敲门）
+static func door_knock_three(seed_val: int = 2103) -> AudioStreamWAV:
+	var n := int(0.9 * SR)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var wood := white_noise(n, seed_val)
+	bandpass(wood, 400.0, 1800.0)
+	for i in n:
+		var t := float(i) / SR
+		# 三声：t=0 / 0.28 / 0.56，各为衰减低音（木门共鸣）+ 噪声瞬态（敲击摩擦）
+		var body := 0.0
+		var transient := 0.0
+		for k: float in [0.0, 0.28, 0.56]:
+			var dt: float = t - k
+			if dt >= 0.0:
+				body += 0.75 * sin(TAU * 82.0 * dt) * exp(-dt * 26.0)
+				transient += 0.5 * exp(-dt * 30.0)
+		out[i] = body + wood[i] * 0.8 * transient
+	return make_wav(normalize(out, 0.75), false)
+
+
 ## 脚步——柏油/石板路面
 static func footstep_road(seed_val: int = 909) -> AudioStreamWAV:
 	var n := int(0.22 * SR)

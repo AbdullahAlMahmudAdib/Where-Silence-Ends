@@ -1,17 +1,22 @@
 class_name GirlRevealEvent
 extends Node3D
-## 最终阶段：走到红灯笼户门口 → 提示 [E] 敲门 → 房屋灯光亮起 →
-## 女儿出现在窗前（GirlSilhouette），播放最终三句台词（final_girl_dialogue_stream，
-## 同一名女孩的声音）：
+## 最终阶段：走到红灯笼户门口 → 提示 [E] 敲门（HouseDoorInteractArea）→
+## 房屋灯光亮起 → 女儿出现在窗前（GirlSilhouette），播放最终三句台词
+## （final_girl_dialogue_stream，同一名女孩的声音）：
 ## "爸爸……" / "那些花，开得可红了。" / "你不是一直想见我吗？"
 ##
 ## - 一局一次：knock() 置位后不再触发（重复敲门/暂停恢复均不重复）；
-## - 门口木门复用为敲门交互体（knock_mode：提示 "[E] 敲门"，不再推门）；
+## - 门口木门本身绝不响应 E（HouseDoorRoot 不属于 interactable 组），
+##   唯一人工交互是 HouseDoorInteractArea（条件：院门已开、未敲过门、
+##   玩家在院内、距门 1.2~2.0m、无纸条界面）；
 ## - 灯光亮起：红灯笼户所有窗户锁定为稳定亮光 + 门口闪灯停止闪烁；
 ## - 剪影：程序生成的女孩剪影贴图（儿童身高体态 + 及肩发轮廓），无清晰面孔、
 ##   不发光、不挥手、不靠近玻璃、台词期间基本静止；
 ## - 台词资源由 @export final_girl_dialogue_stream 提供；未配置时安全跳过并警告，
-##   不以任何合成音冒充。
+##   不以任何合成音冒充；
+## - 最后一句台词播放完（final_dialogue_finished）→ 整扇门自动打开
+##   （_open_house_door_automatically → HouseDoorRoot.open_house_door_automatically，
+##   35°/2.5s，门板+门板碰撞作为一个整体）→ 淡黑 + 环境音淡出 → 制作名单。
 signal girl_revealed      # 女儿剪影显现时发出（仅一次）
 signal dialogue_finished  # 最终台词播放完成（或资源缺失跳过）时发出——验证用
 
@@ -31,63 +36,95 @@ const DIALOGUE_START_DELAY := 0.5  # 剪影淡入完成后到开口的间隔
 const LIGHT_ON_ENERGY := 1.7       # 敲门后窗户锁定亮度（平时 0.85~1.4 呼吸/闪烁）
 const QUAD_SIZE := Vector2(0.7, 1.1)   # 剪影面片尺寸（头+肩+上身，下身被窗台遮挡）
 
+## 敲门交互条件（与 courtyard_gate.gd 的院墙中线一致）
+const GATE_X := 2.75               # 院墙中线（红灯笼户院墙门）
+const PROMPT_MIN_DIST := 1.2       # 距交互区下限（约 1.3~2.0m，给一点余量）
+const PROMPT_MAX_DIST := 2.0       # 距交互区上限
+
 var main: Node
 var _controller: Node
+var _player: Node3D
 var _house: Node3D
 var _window: Node3D
 var _door: Node3D
+var _interact_area: Node3D
 var _silhouette: Node3D
 var _dialogue_player: AudioStreamPlayer3D
 var _knock_player: AudioStreamPlayer3D
-var girl_reveal_triggered := false  # 已敲门（一局一次防重复）
+
+## 最终阶段状态（实例字段，新局自动重置；无全局状态文件）
+var girl_reveal_triggered := false  # 兼容旧字段（== door_knocked）
+var door_knocked := false           # 已敲门（一局一次防重复）
+var ending_started := false         # 敲门后进入最终阶段
+var final_dialogue_finished := false  # 最后一句台词播放完成
+var house_door_opened := false      # 整扇门已自动打开（一局一次）
 
 
 func setup(m: Node) -> void:
 	main = m
 	_controller = m.get("vase_throw")
+	_player = m.get("player") as Node3D
 	if final_girl_dialogue_stream == null:
 		final_girl_dialogue_stream = load(DEFAULT_DIALOGUE)
 	var world: Node = m.get("world")
 	if world != null:
 		_window = world.get("special_window")
 		_house = world.get("special_house")
-		_arm_door(world.get("special_door"))
+		_door = world.get("special_door")
+		_interact_area = world.get("special_door_interact_area")
+	_arm_interact_area()
 	# 院门打开时再确认一次敲门接线（防任何早于门的执行路径）
 	if _controller != null:
 		_controller.courtyard_gate_opened_signal.connect(_on_gate_opened_rearm)
 
 
-## 院门完全打开 → 补挂敲门回调（幂等；knock_mode 已由建房时锁定）
+## 院门完全打开 → 补挂敲门交互区（幂等）
 func _on_gate_opened_rearm() -> void:
-	_arm_door(_door if _door != null else (main.get("world").get("special_door") if main != null and main.get("world") != null else null))
+	_arm_interact_area()
 
 
-## 门口木门挂上事件回调：敲门提示（院门开后才显示）+ interact 转发到 knock()
-func _arm_door(door: Node) -> void:
-	if door == null:
-		push_warning("[GirlReveal] 未找到门口木门（special_door），敲门互动未激活")
+## 敲门交互区挂上事件回调（幂等；交互区已由建房时创建）
+func _arm_interact_area() -> void:
+	if _interact_area == null and main != null and main.get("world") != null:
+		var world: Node = main.get("world")
+		_interact_area = world.get("special_door_interact_area")
+		if _interact_area == null:
+			_door = world.get("special_door")
+			if _door != null:
+				_interact_area = _door.find_child("HouseDoorInteractArea", true, false)
+	if _interact_area == null:
+		push_warning("[GirlReveal] 未找到 HouseDoorInteractArea，敲门互动未激活")
 		return
-	_door = door
-	door.set("knock_mode", true)          # 建房时已锁定；此处再确认
-	door.set("prompt_override", "[E] 敲门")
-	door.set("knock_callback", Callable(self, "knock"))
-	door.set("knock_prompt_func", Callable(self, "get_knock_prompt"))
-	print("[GirlReveal] 门口敲门互动就绪：门=%s" % door.name)
+	_interact_area.set("owner_event", self)
+	print("[GirlReveal] 门口敲门互动就绪：%s（门=%s）" % [_interact_area.name, _door.name if _door != null else "?"])
 
 
-## 门口敲门提示：院门已打开且本局未敲过门才显示
-func get_knock_prompt() -> String:
-	if girl_reveal_triggered:
+## 敲门提示（HouseDoorInteractArea 转发）：全部条件同时满足才显示
+func get_door_prompt() -> String:
+	if _interact_area == null or _controller == null or _player == null:
 		return ""
-	if _controller == null or not bool(_controller.get("courtyard_gate_opened")):
+	if door_knocked or ending_started:
 		return ""
+	if not bool(_controller.get("courtyard_gate_opened")):
+		return ""   # 院门未开：不得隔墙触发
+	if bool(_controller.get("letter_ui_open")):
+		return ""   # 纸条界面打开时不给交互
+	if _player.global_position.x <= GATE_X + 0.2:
+		return ""   # 玩家不在院内
+	var d: float = _player.global_position.distance_to(_interact_area.global_position)
+	if d > PROMPT_MAX_DIST or d < PROMPT_MIN_DIST:
+		return ""   # 距离约 1.3~2.0m
 	return "[E] 敲门"
 
 
-## 敲门：敲门声 + 房屋灯光亮起 → 稍候剪影出现 + 最终台词
+## 敲门：三次敲门声 + 房屋灯光亮起 → 稍候剪影出现 + 最终台词。
+## 置位 door_knocked/ending_started 后提示自动消失、禁止再次交互；
+## 台词完成前房门保持完全关闭（E 无法开门——门不属于 interactable 组）。
 func knock() -> void:
-	if girl_reveal_triggered:
+	if door_knocked or ending_started:
 		return
+	door_knocked = true
+	ending_started = true
 	girl_reveal_triggered = true
 	_play_knock()
 	_lights_on()
@@ -95,13 +132,13 @@ func knock() -> void:
 	_reveal()
 
 
-## 敲门声（两声"咚咚"，声源在门口）
+## 敲门声（三次"咚咚"，声源在门口）
 func _play_knock() -> void:
 	if _knock_player == null:
 		_knock_player = AudioStreamPlayer3D.new()
 		_knock_player.name = "KnockSoundPlayer"
 		_knock_player.bus = "Effects"
-		_knock_player.stream = AudioSynthScript.door_knock()
+		_knock_player.stream = AudioSynthScript.door_knock_three()
 		_knock_player.unit_size = 2.0
 		_knock_player.max_distance = 20.0
 		_knock_player.volume_db = -3.0
@@ -185,4 +222,29 @@ func _play_dialogue() -> void:
 
 
 func _on_dialogue_finished() -> void:
+	if final_dialogue_finished:
+		return
+	final_dialogue_finished = true
 	dialogue_finished.emit()
+	_open_house_door_automatically()
+
+
+## 最终自动开门：严格条件 final_dialogue_finished == true and house_door_opened == false。
+## 置位 house_door_opened → 整扇门（HouseDoorPivot：门板+门板碰撞）作为整体
+## 自动打开 35°（2.5s，不响应 E、不循环、不重复）→ 结局：淡黑 + 环境音淡出 → 制作名单。
+func _open_house_door_automatically() -> void:
+	if not final_dialogue_finished or house_door_opened:
+		return
+	house_door_opened = true
+	if _door != null and _door.has_method("open_house_door_automatically"):
+		await _door.open_house_door_automatically()
+	_start_ending()
+
+
+## 结局：锁定玩家输入 → UI 淡黑 + 环境音淡出 → 制作名单（仅最终结局触发）
+func _start_ending() -> void:
+	if main == null or main.ui == null:
+		return
+	if main.get("player") != null:
+		(main.get("player") as Node3D).set("input_enabled", false)
+	main.ui.start_ending()

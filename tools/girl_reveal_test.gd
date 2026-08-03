@@ -1,5 +1,6 @@
 extends SceneTree
-## 最终阶段验证（headless）：A 开门不触发（须敲门）/ B 门口 [E] 敲门 + 房屋灯光亮起 /
+## 最终阶段验证（headless）：A 院门未开门口无提示 / 开门后不触发（须敲门）/
+## B 门口 [E] 敲门（HouseDoorInteractArea）+ 房屋灯光亮起 /
 ## C 剪影出现（GirlSilhouette，位置/朝向）+ girl_revealed 仅一次 / D 台词播放（GirlVoicePlayer，响度配置）/
 ## E 暂停恢复不重复 / F 重复敲门不重复 / G 空资源安全跳过 / H 默认音频资源。
 ## 运行：godot --headless --path <project> --script res://tools/girl_reveal_test.gd
@@ -8,6 +9,7 @@ var main: Node
 var gr: Node
 var world: Node
 var door: Node3D
+var area: Node3D
 var revealed_count := 0    # 类成员（lambda 捕获按值，局部变量不生效）
 var finished_count := 0
 var finished2 := 0
@@ -34,19 +36,25 @@ func _initialize() -> void:
 	gr = main.girl_reveal
 	world = main.world
 	door = world.special_door as Node3D
+	area = world.special_door_interact_area as Node3D
 	var player: Node3D = main.player
 	# 探针音频（测试管道；正式资源由 @export 提供）
 	gr.final_girl_dialogue_stream = _make_probe(0.8)
-	# 玩家到红灯笼户门口（z≈-2，院内）
-	player.global_position = Vector3(8.0, 0.1, -2.0)
+	# 玩家到红灯笼户门口（院内，距交互区 1.2~2.0m）
+	player.global_position = door.global_position + Vector3(-1.8, 0.1, 0)
 	main.storm.set("state", 2)
 	gr.girl_revealed.connect(func() -> void: revealed_count += 1)
 	gr.dialogue_finished.connect(func() -> void: finished_count += 1)
 
 	# ---- 测试 A：院门未开时门口无敲门提示；开门后不触发（须敲门）----
-	print("GIRL A: 院门未开时门口提示=\"%s\"（应空，不显示敲门）" % door.get_prompt())
-	if door.get_prompt() != "":
+	print("GIRL A: 院门未开时门口提示=\"%s\"（应空，不显示敲门）" % area.get_prompt())
+	if area.get_prompt() != "":
 		print("GIRL FAIL A: 院门未开已显示敲门提示")
+		quit(1)
+		return
+	print("GIRL A: 木门不属于 interactable 组=%s（应 true，E 无法直接开门）" % (not door.is_in_group("interactable")))
+	if door.is_in_group("interactable"):
+		print("GIRL FAIL A: 木门仍在 interactable 组，可能被 E 直接开门")
 		quit(1)
 		return
 	main.vase_throw.set("courtyard_gate_opened", true)   # 与真实开门一致：先置状态再发信号
@@ -59,12 +67,12 @@ func _initialize() -> void:
 		return
 
 	# ---- 测试 B：院门开后门口提示 [E] 敲门 → 敲门 → 房屋灯光亮起 ----
-	print("GIRL B: 门口提示=\"%s\"（应 [E] 敲门）" % door.get_prompt())
-	if door.get_prompt() != "[E] 敲门":
+	print("GIRL B: 门口提示=\"%s\"（应 [E] 敲门）" % area.get_prompt())
+	if area.get_prompt() != "[E] 敲门":
 		print("GIRL FAIL B: 门口提示错误")
 		quit(1)
 		return
-	door.interact()   # 模拟玩家按 E
+	area.interact()   # 模拟玩家按 E（敲门交互区）
 	var t := 0.0
 	while t < 1.5:
 		if gr.get_node_or_null("KnockSoundPlayer") != null and (gr.get_node_or_null("KnockSoundPlayer") as AudioStreamPlayer3D).playing:
@@ -86,6 +94,12 @@ func _initialize() -> void:
 	print("GIRL B: 敲门声播放中 窗户锁定=%d 个（应 4） 门口灯泡仍在闪=%s（应 false）" % [steady_ok, str(flicker_light != null)])
 	if steady_ok != 4 or flicker_light != null:
 		print("GIRL FAIL B: 房屋灯光未正确亮起")
+		quit(1)
+		return
+	# 敲门后提示立即消失 + 门仍关着（E 无法开门）
+	print("GIRL B: 敲门后提示=\"%s\"（应空） 门轴旋转=%.1f°（应 0，门未打开）" % [area.get_prompt(), (door.get("_pivot") as Node3D).rotation_degrees.y])
+	if area.get_prompt() != "" or absf((door.get("_pivot") as Node3D).rotation_degrees.y) > 0.01:
+		print("GIRL FAIL B: 敲门后提示未消失或门已打开")
 		quit(1)
 		return
 
@@ -146,8 +160,8 @@ func _initialize() -> void:
 		return
 
 	# ---- 测试 F：重复敲门不重复 ----
-	door.interact()
-	door.interact()
+	area.interact()
+	area.interact()
 	await create_timer(0.5, true).timeout
 	print("GIRL F: 重复敲门后 girl_revealed=%d（应 1）" % revealed_count)
 	if revealed_count != 1:
@@ -162,7 +176,7 @@ func _initialize() -> void:
 	gr2.final_girl_dialogue_stream = null   # 显式清空资源，验证空资源安全跳过路径
 	main.add_child(gr2)
 	gr2.dialogue_finished.connect(func() -> void: finished2 += 1)
-	door.interact()   # 敲门回调已被 gr2 接管
+	area.interact()   # 敲门交互区已被 gr2 接管
 	t = 0.0
 	while t < 4.0:
 		if finished2 >= 1:
@@ -187,5 +201,5 @@ func _initialize() -> void:
 		quit(1)
 		return
 
-	print("GIRL REVEAL TEST: ALL PASS")
+	print("GIRL TEST: ALL PASS")
 	quit(0)

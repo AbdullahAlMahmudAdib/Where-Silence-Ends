@@ -12,13 +12,21 @@ var _prompt_fade: Tween
 
 var _title: Control
 var _title_label: RichTextLabel
-var _credit_labels: Array = []
 var _toast: Label
 var _prompt: Label
 var _hint: Label
 var _pause_panel: Control
 var _hint_timer: float = 0.0
 var _hint_visible := true
+
+# 结局（最终房门打开后）：淡黑 → 制作名单 → 返回标题/退出游戏
+var _ending := false          # 结局已开始（锁暂停菜单等）
+var credits_started := false  # 制作名单已启动（仅最终结局触发一次；新局实例默认 false）
+var _fade: ColorRect          # 结局淡黑层
+var _credits_box: Control     # 制作名单层（含名单与结束按钮）
+var _credits_vbox: VBoxContainer  # 名单行容器
+var _credit_labels: Array = []  # 制作名单逐行 Label（结局构建时填充）
+var _end_buttons: VBoxContainer
 
 
 func setup(m) -> void:
@@ -32,6 +40,7 @@ func _build() -> void:
 	_build_grain()
 	_build_letterbox()
 	_build_title()
+	_build_ending()
 	_build_hud()
 	_build_pause()
 
@@ -161,17 +170,116 @@ func _build_title() -> void:
 	sub.modulate.a = 0.0
 	_title.add_child(sub)
 
-	# 制作名单（标题显示结束后逐行淡入；严格使用以下署名，不擅自增减）
+	# 进入提示
+	var hint := _make_label("按下任意键 开始", _font(FONT_BODY, 19, 3), Color(0.74, 0.7, 0.62, 0.0), Vector2(460, 44))
+	hint.set_anchors_preset(Control.PRESET_CENTER)
+	hint.position = Vector2(-230, 300)
+	_title.add_child(hint)
+
+	# 入场动画：标题打字 → 稍停 → 标题微暗 → 副标题 → 进入提示
+	# （制作名单不属于标题画面——只出现在最终结局，见 start_credits）
+	var tw := create_tween()
+	tw.tween_interval(0.35)
+	tw.tween_property(_title_label, "visible_characters", _title_label.get_total_character_count(), 1.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(_title_label, "modulate:a", 1.0, 1.25).from(0.0)
+	tw.tween_interval(0.6)
+	tw.tween_property(_title_label, "modulate:a", 0.5, 0.8)
+	tw.parallel().tween_property(sub, "modulate:a", 1.0, 0.6)
+	tw.tween_interval(0.6)
+	tw.tween_property(hint, "modulate:a", 1.0, 0.8)
+	# 提示呼吸闪烁
+	var pulse1 := create_tween().set_loops()
+	pulse1.tween_interval(1.6)
+	pulse1.tween_property(hint, "modulate:a", 0.35, 1.0).set_trans(Tween.TRANS_SINE)
+
+
+# ---------- 结局：淡黑 → 制作名单 → 结束按钮 ----------
+func _build_ending() -> void:
+	# 结局淡黑层（隐藏；start_ending 时淡入）
+	_fade = ColorRect.new()
+	_fade.name = "EndingFade"
+	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fade.color = Color(0.0, 0.0, 0.0, 0.0)
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fade.visible = false
+	add_child(_fade)
+
+	# 制作名单层（隐藏；仅 start_credits 显示；新局实例重建，不会残留）
+	_credits_box = Control.new()
+	_credits_box.name = "Credits"
+	_credits_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_credits_box.visible = false
+	_credits_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_credits_box)
+
+	var bg := ColorRect.new()
+	bg.color = Color(0.0, 0.0, 0.0, 1.0)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_credits_box.add_child(bg)
+
 	var credits := VBoxContainer.new()
-	credits.name = "Credits"
 	credits.set_anchors_preset(Control.PRESET_CENTER)
 	credits.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	credits.grow_vertical = Control.GROW_DIRECTION_BOTH
 	credits.custom_minimum_size = Vector2(860, 0)
-	credits.position = Vector2(-430, -170)
+	credits.position = Vector2(-430, -240)
 	credits.add_theme_constant_override("separation", 12)
-	_title.add_child(credits)
+	_credits_box.add_child(credits)
+	_credits_vbox = credits
+
+	# 结束按钮（制作名单播放结束后才显示）
+	_end_buttons = VBoxContainer.new()
+	_end_buttons.name = "EndButtons"
+	_end_buttons.set_anchors_preset(Control.PRESET_CENTER)
+	_end_buttons.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_end_buttons.custom_minimum_size = Vector2(380, 0)
+	_end_buttons.position = Vector2(-190, 240)
+	_end_buttons.add_theme_constant_override("separation", 10)
+	_end_buttons.modulate.a = 0.0
+	_credits_box.add_child(_end_buttons)
+
+	var back := _pause_button("返 回 标 题")
+	back.pressed.connect(func():
+		get_tree().paused = false
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		get_tree().reload_current_scene())
+	_end_buttons.add_child(back)
+	var quit := _pause_button("退 出 游 戏")
+	quit.pressed.connect(func():
+		get_tree().quit())
+	_end_buttons.add_child(quit)
+
+
+## 结局：淡黑（2s）+ 环境音淡出（2s）→ 完成后启动制作名单。
+## 仅由最终结局（GirlRevealEvent 在房门自动打开后）调用；开始页不调用。
+func start_ending() -> void:
+	if _ending:
+		return
+	_ending = true
+	_fade.visible = true
+	var tw := create_tween()
+	tw.tween_property(_fade, "color:a", 1.0, 2.0)
+	var amb := AudioServer.get_bus_index("Ambient")
+	if amb >= 0:
+		var vol := AudioServer.get_bus_volume_db(amb)
+		tw.parallel().tween_method(func(v: float) -> void:
+			AudioServer.set_bus_volume_db(amb, v)
+		, vol, -60.0, 2.0)
+	await tw.finished
+	start_credits()
+
+
+## 制作名单：从起始位置显示一次（逐行淡入 → 名单结束后显示返回标题/退出游戏）。
+## 内容严格保持（《乡间小巷》+ 原有 8 行署名），不擅自增减。
+func start_credits() -> void:
+	if credits_started:
+		return
+	credits_started = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_credit_labels.clear()
+	var credits: VBoxContainer = _credits_vbox
 	var credit_lines: Array = [
+		["《乡间小巷》", FONT_TITLE, 44, Color(0.9, 0.84, 0.72)],
 		["导演 / 编剧 / 策划 / 测试", FONT_BODY, 18, Color(0.72, 0.68, 0.6)],
 		["晓圣baby", FONT_TITLE, 30, Color(0.9, 0.84, 0.72)],
 		["程序与技术实现 / 场景与美术 / 声音设计", FONT_BODY, 18, Color(0.72, 0.68, 0.6)],
@@ -187,30 +295,19 @@ func _build_title() -> void:
 		cl.modulate.a = 0.0
 		credits.add_child(cl)
 		_credit_labels.append(cl)
-
-	# 进入提示
-	var hint := _make_label("按下任意键 开始", _font(FONT_BODY, 19, 3), Color(0.74, 0.7, 0.62, 0.0), Vector2(460, 44))
-	hint.set_anchors_preset(Control.PRESET_CENTER)
-	hint.position = Vector2(-230, 300)
-	_title.add_child(hint)
-
-	# 入场动画：标题打字 → 稍停 → 标题微暗 → 制作名单逐行淡入 → 进入提示
+	_credits_box.visible = true
+	_credits_box.modulate.a = 0.0
+	create_tween().tween_property(_credits_box, "modulate:a", 1.0, 1.2).set_trans(Tween.TRANS_SINE)
 	var tw := create_tween()
-	tw.tween_interval(0.35)
-	tw.tween_property(_title_label, "visible_characters", _title_label.get_total_character_count(), 1.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(_title_label, "modulate:a", 1.0, 1.25).from(0.0)
-	tw.tween_interval(0.6)
-	tw.tween_property(_title_label, "modulate:a", 0.5, 0.8)
-	tw.parallel().tween_property(sub, "modulate:a", 1.0, 0.6)
 	for i in _credit_labels.size():
-		tw.tween_interval(0.32)
-		tw.tween_property(_credit_labels[i], "modulate:a", 1.0, 0.7).set_trans(Tween.TRANS_SINE)
-	tw.tween_interval(0.6)
-	tw.tween_property(hint, "modulate:a", 1.0, 0.8)
-	# 提示呼吸闪烁
-	var pulse1 := create_tween().set_loops()
-	pulse1.tween_interval(1.6)
-	pulse1.tween_property(hint, "modulate:a", 0.35, 1.0).set_trans(Tween.TRANS_SINE)
+		tw.tween_interval(0.28)
+		tw.tween_property(_credit_labels[i], "modulate:a", 1.0, 0.6).set_trans(Tween.TRANS_SINE)
+	tw.tween_interval(0.8)
+	tw.tween_callback(func():
+		_end_buttons.modulate.a = 0.0
+		_end_buttons.visible = true
+		create_tween().tween_property(_end_buttons, "modulate:a", 1.0, 0.6).set_trans(Tween.TRANS_SINE))
+	print("[Credits] 制作名单启动（仅最终结局，一次）")
 
 
 # ---------- HUD ----------
@@ -412,6 +509,8 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not _started:
 		return
+	if _ending:
+		return   # 结局中（淡黑/制作名单）：不接受 Esc 暂停
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:
 			toggle_pause()

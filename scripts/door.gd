@@ -1,17 +1,19 @@
 class_name Door
 extends StaticBody3D
-## 可开合的木门：吱呀作响、门缝透出暖光。
-## 挂在门框根节点上，由 world_gen 构建。
+## 红灯笼户的木门（根节点即 HouseDoorRoot）：门框 + 门板 + 门缝暖光 + 碰撞
+## 全部统一在根节点下。门板挂在门轴 HouseDoorPivot 上（铰链在门洞南端、
+## 垂直中轴高度），雷暴阵风微开（nudge_open）与最终自动开门
+## （open_house_door_automatically）都只旋转该门轴——门板作为一个整体运动。
+##
+## 本门不参与普通 E 键开门交互（不属于 interactable 组，无 interact()/get_prompt()）：
+## 玩家对门的唯一交互是 HouseDoorInteractArea（world_gen 创建）→ 敲门 → 最终剧情。
+## 房门真正打开只能由剧情控制器（GirlRevealEvent）在 final_dialogue_finished 后调用。
 
 const AudioSynthScript := preload("res://scripts/audio_synth.gd")
 
-var open := false
-var nudged := false  # 已被阵风吹开过一个小缝（雷暴事件）
-var prompt_text := "推开吱呀作响的木门"
-var knock_mode := false       # 最终阶段：门口改为"敲门"（不再推门）
-var prompt_override := ""     # knock_mode 时的提示文字（默认 "[E] 敲门"）
-var knock_callback: Callable  # knock_mode 时 interact 转发到最终阶段事件
-var knock_prompt_func: Callable  # 可选：动态敲门提示（如院门未开时不显示）；未设置用 prompt_override
+var open := false               # 兼容旧字段（不再被玩家交互改动；测试断言仍为 false）
+var nudged := false             # 已被阵风吹开过一个小缝（雷暴事件）
+var house_door_opened := false  # 最终自动开门已完成（一局一次）
 var _pivot: Node3D
 var _interior_light: OmniLight3D
 var _creak: AudioStreamPlayer3D
@@ -19,12 +21,9 @@ var _glow_plane: MeshInstance3D
 var _animating := false
 
 
-func _ready() -> void:
-	add_to_group("interactable")
-
-
 ## 构建门（由 world_gen 调用）
 func build_door() -> void:
+	name = "HouseDoorRoot"
 	# 门框
 	var frame_mat := StandardMaterial3D.new()
 	frame_mat.albedo_color = Color(0.16, 0.11, 0.08)
@@ -36,8 +35,9 @@ func build_door() -> void:
 	frame.material_override = frame_mat
 	add_child(frame)
 
-	# 门板（挂在可旋转的枢轴上）
+	# 门板（挂在门轴 HouseDoorPivot 上，铰链在门洞南端，随门轴整体旋转）
 	_pivot = Node3D.new()
+	_pivot.name = "HouseDoorPivot"
 	_pivot.position = Vector3(-0.55, 1.08, 0.0)
 	add_child(_pivot)
 	var door_mat := StandardMaterial3D.new()
@@ -46,6 +46,7 @@ func build_door() -> void:
 	var door_mesh := BoxMesh.new()
 	door_mesh.size = Vector3(1.1, 2.1, 0.09)
 	var door_mi := MeshInstance3D.new()
+	door_mi.name = "DoorPanel"
 	door_mi.mesh = door_mesh
 	door_mi.material_override = door_mat
 	door_mi.position = Vector3(0.55, 0.0, 0.0)
@@ -83,21 +84,22 @@ func build_door() -> void:
 	_creak.unit_size = 4.0
 	add_child(_creak)
 
-	# 碰撞（一整块门区域可交互）
+	# 碰撞①：门框区（静态，不随门转——门后是实墙，开门后门洞仍由墙封住）
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(1.4, 2.3, 0.5)
+	shape.size = Vector3(1.4, 2.3, 0.3)
 	col.shape = shape
 	col.position = Vector3(0, 1.15, 0)
 	add_child(col)
 
-
-func get_prompt() -> String:
-	if knock_mode:
-		if knock_prompt_func.is_valid():
-			return knock_prompt_func.call()
-		return prompt_override if not prompt_override.is_empty() else "[E] 敲门"
-	return prompt_text
+	# 碰撞②：门板碰撞（挂在门轴上，随整扇门同步旋转；与门板网格同尺寸同偏移）
+	var panel_col := CollisionShape3D.new()
+	panel_col.name = "DoorPanelCollider"
+	var panel_shape := BoxShape3D.new()
+	panel_shape.size = Vector3(1.1, 2.1, 0.2)
+	panel_col.shape = panel_shape
+	panel_col.position = Vector3(0.55, 0.0, 0.0)
+	_pivot.add_child(panel_col)
 
 
 ## 雷暴中一阵强风把门吹开一个小缝（不打断玩家交互；nudged 只触发一次）
@@ -113,28 +115,18 @@ func nudge_open() -> void:
 	tw.tween_property(_pivot, "rotation:y", deg_to_rad(16.0), 1.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
-func interact() -> void:
-	if knock_mode:
-		if knock_callback.is_valid():
-			knock_callback.call()
+## 最终自动开门：仅由剧情控制器（GirlRevealEvent）在 final_dialogue_finished == true
+## 后调用。旋转 HouseDoorPivot 35°（2.5s）——门板+门板碰撞作为一个整体运动；
+## 不响应玩家 E、不循环、不重复（house_door_opened 一局一次）。
+func open_house_door_automatically() -> void:
+	if house_door_opened:
 		return
-	if _animating:
-		return
-	_animating = true
-	open = not open
-	prompt_text = "关上木门" if open else "推开吱呀作响的木门"
+	house_door_opened = true
 	if _creak != null:
-		if open:
-			_creak.stream = AudioSynthScript.door_creak_open()
-		else:
-			_creak.stream = AudioSynthScript.door_creak_close()
+		_creak.stream = AudioSynthScript.door_creak_open()
+		_creak.volume_db = -6.0
 		_creak.play()
 	var tw := create_tween()
-	if open:
-		tw.tween_property(_pivot, "rotation:y", deg_to_rad(105.0), 1.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.parallel().tween_property(_interior_light, "light_energy", 0.55, 0.6)
-		tw.parallel().tween_property(_glow_plane.material_override, "emission_energy_multiplier", 2.2, 0.6)
-	else:
-		tw.tween_property(_pivot, "rotation:y", 0.0, 1.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tw.parallel().tween_property(_interior_light, "light_energy", 0.0, 0.5)
-	tw.tween_callback(func(): _animating = false)
+	tw.tween_property(_pivot, "rotation:y", deg_to_rad(35.0), 2.5) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await tw.finished

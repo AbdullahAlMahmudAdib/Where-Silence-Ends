@@ -5,6 +5,7 @@ extends Node3D
 
 const LeafSystemScript := preload("res://scripts/leaf_system.gd")
 const DoorScript := preload("res://scripts/door.gd")
+const DoorInteractAreaScript := preload("res://scripts/door_interact_area.gd")
 const CourtyardGateScript := preload("res://scripts/courtyard_gate.gd")
 const LightFlickerScript := preload("res://scripts/light_flicker.gd")
 const WindowGlowScript := preload("res://scripts/window_glow.gd")
@@ -47,7 +48,8 @@ var leaf_wind_mats: Array = []   # 叶片风动画材质（wind.gd 逐帧更新�
 var trees: Array = []            # 所有树节点（3D 树叶摩擦声源定位用）
 var wet_mats: Array = []         # 湿润材质注册表：[mat, kind, base_rough, base_albedo]（雷暴系统按 rain_wetness 调整）
 var special_house: Node3D        # 红灯笼那户人家（雷暴叙事引导定位用）
-var special_door: Node3D         # 该户门口木门（阵风微开）
+var special_door: Node3D         # 该户门口木门（HouseDoorRoot，阵风微开）
+var special_door_interact_area: Node3D  # 该户门口敲门交互区（HouseDoorInteractArea）
 var special_lantern: Node3D      # 该户红灯笼（雷暴中摇摆）
 var special_window: Node3D       # 该户一层第一扇窗（闪灯窗，最终阶段女儿剪影位）
 var special_window_glow: Node3D  # 该窗的 WindowGlow（女儿出现后停闪）
@@ -500,7 +502,9 @@ func _build_houses() -> void:
 		add_child(house)
 		houses.append(house)
 		var wh: Array = HOUSE_WH[hidx]
-		_add_house_collider_box(house, Vector3(wh[1] + 1.2, wh[2] * 3.3 + 2.8, wh[0] + 1.8))
+		# x 向收缩到墙面（此前 +1.2 让碰撞盒突出前墙 0.6m，会抢在门口木门前被
+		# 交互射线命中，导致 [E] 敲门永远不显示——按真实墙面收口）
+		_add_house_collider_box(house, Vector3(wh[1], wh[2] * 3.3 + 2.8, wh[0] + 1.8))
 		_add_window_glows(house, wh, is_special)  # 夜里窗户暖光
 		_build_slate_path(hz, wh[1])   # 门前石板路
 		_build_fence(hz, wh[0])        # 院前木栅栏
@@ -555,16 +559,29 @@ func _build_special_house(house: Node3D, wh: Array) -> void:
 	var roof_h := 2.0 + w * 0.09
 	var front := -d * 0.5
 
-	# 门口木门（最终阶段为"敲门"交互：E 永远不推门，只敲门）
+	# 门口木门（HouseDoorRoot：E 永远不能直接开门；唯一交互是敲门交互区）
 	var door: StaticBody3D = DoorScript.new()
 	door.position = Vector3(front - 0.15, 0, 0)
 	door.rotation.y = -PI / 2.0
 	door.build_door()
-	door.set("knock_mode", true)          # 建房即锁定敲门模式（即使事件未挂上也绝不开门）
-	door.set("prompt_override", "[E] 敲门")
 	house.add_child(door)
 	special_door = door
 	special_house = house
+
+	# 敲门交互区（HouseDoorInteractArea）：挂在门根下、门板外侧约 0.2m、
+	# 覆盖整扇门中心区域（1.3×2.1×0.2，全门高不含门框边缘）。门板(±0.55m 宽、
+	# 0~2.13m 高)的任意可见部分都在其覆盖内；射线命中它先于门框/门板碰撞体
+	# （碰撞体在门板后方），门上的小装饰/门锁不会抢走交互。
+	var area := DoorInteractAreaScript.new()
+	area.name = "HouseDoorInteractArea"
+	area.position = Vector3(0, 1.05, 0.2)   # 门板外侧 0.2m（局部 +z → 世界 -x 朝院内）
+	door.add_child(area)
+	var area_col := CollisionShape3D.new()
+	var area_shape := BoxShape3D.new()
+	area_shape.size = Vector3(1.3, 2.1, 0.2)
+	area_col.shape = area_shape
+	area.add_child(area_col)
+	special_door_interact_area = area
 
 	# 门口闪烁的灯泡（"灯丝快断"那种）
 	var flicker_light: OmniLight3D = LightFlickerScript.new()
