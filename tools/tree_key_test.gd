@@ -85,16 +85,13 @@ func _initialize() -> void:
 		return
 	var lamp2z: float = lamp2.global_position.z
 	var tree_dist: float = absf(tree.global_position.z - lamp2z)
-	var other_dist: float = 9999.0
-	for t in main.world.get("trees"):
-		if t == tree:
-			continue
-		var d2: float = absf(t.global_position.z - lamp2z)
-		if t.global_position.x < -3.0 and t.global_position.x > -5.4 and d2 < other_dist:
-			other_dist = d2
-	print("KEY: 指定树距灯 z=%.1fm（其他左侧树最近 %.1fm，应最小）" % [tree_dist, other_dist])
-	if tree_dist > other_dist:
-		print("KEY FAIL: 指定树不是最近的")
+	print("KEY: 指定树距灯 z=%.1fm（应≈0，灯正对面） 树位置=%s" % [tree_dist, tree.global_position])
+	if tree_dist > 1.0:
+		print("KEY FAIL: 指定树未与第二盏灯对齐")
+		quit(1)
+		return
+	if absf(tree.global_position.x - (-5.2)) > 1.0:
+		print("KEY FAIL: 指定树位置不符（应在左侧墙外 x≈-5.2）")
 		quit(1)
 		return
 

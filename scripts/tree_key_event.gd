@@ -41,33 +41,15 @@ func setup(controller: Node, player: Node3D) -> void:
 		key_pick_stream = load(KEY_PICK_SOUND)
 
 
-## 选择第二盏灯（出生点往前数第 2 盏 = lamp_index 3、z=59）最近的左侧行道树并标识
+## 指定树：world_gen 固定生成的敲树互动树（puzzle_key_tree 唯一标识，
+## 位于第二盏灯 z=59 正对面墙边），不依赖随机树
 func pick_tree(world: Node) -> bool:
-	var lamp_z := 0.0
-	var found_lamp := false
-	for l in world.get("lights"):
-		if int(l.get_meta("lamp_index", -1)) == 3:
-			lamp_z = (l as Node3D).global_position.z
-			found_lamp = true
-			break
-	if not found_lamp:
-		return false
-	var best: Node3D = null
-	var best_d := 9999.0
 	for t in world.get("trees"):
-		var tx: float = t.global_position.x
-		if tx > -3.0 or tx < -5.4:
-			continue   # 只选靠墙的左侧行道树（x -5.05~-5.4，树冠能伸到墙边、低枝玩家可见可敲）
-		var d: float = absf(t.global_position.z - lamp_z)
-		if d < best_d:
-			best_d = d
-			best = t
-	if best == null:
-		return false
-	_tree = best
-	_tree.set_meta("puzzle_key_tree", true)   # 稳定标识：仅此树可触发
-	print("[TreeKey] 指定树：位置=%s（距第二盏灯 z=%.0f 最近）" % [_tree.global_position, lamp_z])
-	return true
+		if bool(t.get_meta("puzzle_key_tree", false)):
+			_tree = t
+			print("[TreeKey] 指定树：%s（固定生成，第二盏灯 z=59 正对面）" % _tree.name)
+			return true
+	return false
 
 
 ## 实时播报：树存在且未敲打时，每 0.5s 在终端打印玩家与指定树的距离和方位（帮助定位）

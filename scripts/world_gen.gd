@@ -58,11 +58,25 @@ func build() -> void:
 	_build_houses()
 	_build_boundary_walls()
 	_build_streetlights()
+	_build_puzzle_tree()
 	_build_scatter()
 	_build_left_grass()
 	_build_moon()
 	var leaves: Node3D = LeafSystemScript.new()
 	add_child(leaves)
+
+
+## 敲树互动专用树：固定生成在第二盏灯（lamp_index=3, z=59）正对面的墙边——
+## 灯在右侧（x=3.05），树在左侧墙外（x=-5.2），z 与灯对齐；树冠伸到墙边，
+## 玩家在墙内可敲到低枝。puzzle_key_tree 唯一标识（不依赖随机树）。
+func _build_puzzle_tree() -> void:
+	var t: Node3D = _make_tree(10.0, 1)
+	t.position = Vector3(-5.2, 0.0, 59.0)   # 第二盏灯正对面（左侧墙外，z 对齐）
+	t.rotation.y = 0.0
+	add_child(t)
+	_add_trunk_collider(t.position, 1.0)
+	t.set_meta("puzzle_key_tree", true)
+	print("[World] 敲树互动树已生成：%s（第二盏灯 z=59 正对面）" % t.name)
 
 
 # ---------- 两侧连续矮砖墙：每块砖独立建模摆放（MultiMesh 合并渲染），错缝顺砌 ----------
