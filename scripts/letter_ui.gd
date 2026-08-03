@@ -32,13 +32,12 @@ func setup(controller: Node, player: Node3D) -> void:
 	_dim.color = Color(0.02, 0.02, 0.03, 0.55)
 	add_child(_dim)
 
-	# 中央纸页（米白旧纸）
+	# 中央纸页（米白旧纸）：绝对屏幕定位（设计分辨率 1920×1080，不依赖锚点——
+	# 锚点中心在部分窗口/无头环境下计算偏移，统一用绝对坐标最可靠）
 	_paper = Panel.new()
 	_paper.custom_minimum_size = Vector2(560, 560)
-	_paper.position = Vector2(0, 0)
-	_paper.set_anchors_preset(Control.PRESET_CENTER)
-	_paper.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_paper.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_paper.position = Vector2((1920 - 560) / 2.0, (1080 - 560) / 2.0)
+	_paper.size = Vector2(560, 560)
 	var paper_style := StyleBoxFlat.new()
 	paper_style.bg_color = Color(0.85, 0.81, 0.69)
 	paper_style.corner_radius_top_left = 3
