@@ -11,7 +11,7 @@ const LetterUIScript := preload("res://scripts/letter_ui.gd")
 const StickPickupScript := preload("res://scripts/stick_pickup.gd")
 const StickHolderScript := preload("res://scripts/stick_holder.gd")
 
-const STICK_LAMP_INDEX := 3   # "从来的地方数第四盏灯" = 道路起点端（z=110）数第 4 盏（i=3, z=59）
+const STICK_LAMP_INDEX := 5   # "从玩家出生点（z=88）往前数第四盏灯" = 76(1)/59(2)/42(3)/25(4) → i=5, z=25
 
 const VASE_GLB := "res://blend/vase_shatter_v001.glb"
 const VASE_ANIM := "VaseAnim"     # 真实动画名（资产检查确认）
@@ -286,7 +286,7 @@ func _process(delta: float) -> void:
 	var fwd: Vector3 = -_player.global_transform.basis.z
 	var ahead := "前方" if rel.dot(fwd) > 0.0 else "后方"
 	var side := "左" if rel.cross(fwd).y > 0.0 else "右"
-	print("[Stick] 木棍距离 %.1fm（%s%s）— 第四盏灯在 z=59 附近，木棍在灯光亮斑下" % [rel.length(), ahead, side])
+	print("[Stick] 木棍距离 %.1fm（%s%s）— 第四盏灯在 z=25 附近，木棍在灯光亮斑下" % [rel.length(), ahead, side])
 
 
 ## 生成木棍（StickPickup）：第四盏路灯（lamp_index==3，z=59）灯杆旁路肩

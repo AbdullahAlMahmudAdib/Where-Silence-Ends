@@ -6,8 +6,8 @@ extends StaticBody3D
 
 signal stick_picked_up   # 玩家拾取时发出（控制器设置状态并显示持有模型）
 
-const STICK_LEN := 0.95     # 长 0.95m（0.8~1.1）
-const STICK_R := 0.028      # 粗 5.6cm（足以敲打低处树枝）
+const STICK_LEN := 1.1      # 长 1.1m（0.8~1.1 上限，更醒目）
+const STICK_R := 0.036      # 粗 7.2cm（足以敲打低处树枝，明显可见）
 
 var _controller: Node
 var stick_available := false

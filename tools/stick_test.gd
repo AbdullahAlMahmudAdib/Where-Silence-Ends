@@ -35,14 +35,14 @@ func _initialize() -> void:
 	# ---- 第四盏灯定位 ----
 	var lamp4: Node3D = null
 	for l in main.world.get("lights"):
-		if int(l.get_meta("lamp_index", -1)) == 3:
+		if int(l.get_meta("lamp_index", -1)) == 5:
 			lamp4 = l
 			break
 	if lamp4 == null:
-		print("STICK FAIL: 未找到 lamp_index=3 路灯")
+		print("STICK FAIL: 未找到 lamp_index=5 路灯")
 		quit(1)
 		return
-	print("STICK: 第四盏灯位置=%s（应 z≈59、x>0 右侧）" % lamp4.global_position)
+	print("STICK: 第四盏灯位置=%s（应 z≈25、x>0 右侧）" % lamp4.global_position)
 
 	# ---- 触发事件链 → 纸条 → 首次阅读 → 木棍生成 ----
 	whisper._on_reveal_finished()

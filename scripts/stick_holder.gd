@@ -29,9 +29,9 @@ func setup(player: Node3D, cam: Camera3D) -> void:
 	_stick_mesh = MeshInstance3D.new()
 	_stick_mesh.name = "HeldStickMesh"
 	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.022
-	cyl.bottom_radius = 0.03
-	cyl.height = 0.85
+	cyl.top_radius = 0.028
+	cyl.bottom_radius = 0.04
+	cyl.height = 1.0
 	cyl.radial_segments = 8
 	_stick_mesh.mesh = cyl
 	var mat := StandardMaterial3D.new()
