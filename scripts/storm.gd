@@ -1,8 +1,9 @@
 class_name Storm
 extends Node
 ## 雷暴事件（挂在 Main 下，全巷断电完成后自动启动）：
-## blackout_complete → 2 秒风闷前兆 → T=2.0 第一道双闪闪电 → T=2.15 倾盆暴雨
-## → T=2.8~3.5 第一声雷 → T=3~6 地面湿润 → 之后每 8~22 秒随机闪电 + 滚雷。
+## blackout_complete → 2 秒风闷前兆 → T=1.0 前兆远雷（先打雷，雨未落）
+## → T=2.0 第一道双闪闪电 → T=2.15 倾盆暴雨 → T=2.8~3.5 第一声近雷
+## → T=3~6 地面湿润 → 之后每 8~22 秒随机闪电 + 滚雷。
 ## 雨水粒子跟随玩家（世界中的雨，非屏幕特效）；与现有阵风系统共用阵风信号。
 ## 所有节点在 _ready 一次性创建；状态机只前进，绝不重复触发；
 ## 暂停/恢复由默认 pausable 模式自动保持状态一致，场景退出随节点树释放。
@@ -38,6 +39,7 @@ var _flash := 0.0          # 当前闪电强度
 var _next_flash_in := 0.0
 var _thunder_delay := -1.0
 var _rumble_in := 0.0              # 下一次独立远雷（无闪电）
+var _pre_rain_thunder := false     # 断电后的前兆远雷（先打雷再下雨，只响一次）
 var _next_thunder_close := false   # 下一次雷声是否近雷（首雷用）
 var _reassign_timer := 0.0
 var _door_nudged := false
@@ -238,6 +240,11 @@ func _process(delta: float) -> void:
 		# T=0~2s：风声略微变闷（前兆），其余一切不动
 		if _wind != null:
 			_wind.storm_muffle = lerpf(_wind.storm_muffle, 0.4, 1.0 - exp(-delta * 2.0))
+		# 先打雷再下雨：T≈1.0 先响一声远雷（无闪电前兆），随后才是闪电→暴雨→近雷
+		if not _pre_rain_thunder and _pending_t >= 1.0:
+			_pre_rain_thunder = true
+			_play_thunder(false, true)
+			print("[Storm] 前兆远雷 (T≈1.0)：先打雷，雨未落")
 		if _pending_t >= 2.0:
 			_start_storm()
 		return

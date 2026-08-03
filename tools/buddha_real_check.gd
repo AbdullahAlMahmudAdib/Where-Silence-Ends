@@ -8,7 +8,23 @@ func _initialize() -> void:
 	await process_frame
 	await process_frame
 	var buddha: Node = main.buddha
+	print("CHECK: 开局 buddha_root=%s（应 null，延迟生成）" % str(buddha.get("buddha_root")))
+	# 延迟生成：玩家走到第二个路灯（z≤59）触发构建（后台加载完成后由 _process 渐进加入）
+	var player: Node3D = main.player
+	player.global_position = Vector3(0, 0.1, 58.0)
+	var t := 0.0
+	while t < 15.0:
+		var broot0: Node3D = buddha.get("buddha_root")
+		if broot0 != null and buddha.get("_spawn_queue").size() == 0:
+			break
+		await create_timer(0.2, true).timeout
+		t += 0.2
 	var broot: Node3D = buddha.get("buddha_root")
+	if broot == null:
+		print("CHECK FAIL: 到达第二个路灯后未生成（加载状态=%d）" % ResourceLoader.load_threaded_get_status("res://assets/buddha/naga_enthroned_buddha.glb"))
+		quit(1)
+		return
+	print("CHECK: 渐进生成完成（队列空，12 部件已加入）")
 	var aabb := AABB()
 	var first := true
 	var mi_count := 0

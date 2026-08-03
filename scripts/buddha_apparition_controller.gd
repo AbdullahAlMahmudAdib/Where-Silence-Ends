@@ -22,6 +22,7 @@ enum State { NOT_ARMED, ARMED, REVEALED }
 
 const BUDDHA_POS := Vector3(0.0, 0.0, -120.0)  # 前方道路尽头远处：道路 z=-110 终止后沿中轴继续延伸；玩家在道路区段 z 0~60 时距离 120~180m
 const BUDDHA_HEIGHT := 58.0                    # 正式模型总高约 58m（35~70m 试验区间）
+const SPAWN_TRIGGER_Z := 59.0                  # 玩家沿路走到第二个路灯（z≤59）才生成佛影（开局不加载 121MB 高模，防卡）
 const BUDDHA_GLB := "res://assets/buddha/naga_enthroned_buddha.glb"
 const BUDDHA_SCALE := 93.55                    # 原始 GLB 总高 0.62m → 58m
 const BUDDHA_GROUND_OFFSET := 14.03            # glTF 底部 y=-0.15（×93.55）→ 放大后贴地偏移
@@ -47,6 +48,8 @@ var _resonance: AudioStreamPlayer3D
 var buddha_root: Node3D
 var _buddha_mat: StandardMaterial3D   # 佛影共享灰材质（淡出时改 alpha）
 var _fade_started := false            # 淡出只启动一次
+var _spawn_queue: Array = []          # 待渐进加入的网格部件 [MeshInstance3D, 相对变换]
+var _spawn_mesh_root: Node3D          # 渐进加入的目标容器（BuddhaMesh）
 var stats := {"flashes": 0}   # 验证用：佛影闪电次数（应始终为 0 或 1）
 
 
@@ -59,9 +62,25 @@ func setup(m: Node) -> void:
 
 
 func _ready() -> void:
+	# 进入游戏即后台加载 121MB 高模（load_threaded_request 不阻塞主线程），
+	# 玩家走到第二个路灯（z≤59）时资源通常已就绪，避免生成瞬间同步读盘卡顿
+	ResourceLoader.load_threaded_request(BUDDHA_GLB)
+
+
+## 延迟生成检测：玩家沿路走到 z≤SPAWN_TRIGGER_Z 时构建佛像/观察区/共鸣（一局一次）
+func _try_spawn() -> void:
+	if _player == null or buddha_root != null:
+		return
+	if _player.global_position.z > SPAWN_TRIGGER_Z:
+		return
+	# 后台加载可能尚未完成：等加载完毕再实例化（避免生成瞬间同步读盘卡顿）
+	if ResourceLoader.load_threaded_get_status(BUDDHA_GLB) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		return
+	print("[Buddha] 到达第二个路灯（z≤%.0f）→ 生成佛影" % SPAWN_TRIGGER_Z)
 	_build_buddha()
-	_build_area()
-	_build_resonance()
+	# 玩家此刻可能已在观察区（z 0~60）内：Area 的 body_entered 不会补触发，手动置位
+	if _player.global_position.z > 0.0 and _player.global_position.z < 60.0:
+		_player_inside = true
 
 
 func state_name() -> String:
@@ -70,18 +89,21 @@ func state_name() -> String:
 
 # ---------- 佛像（正式模型：那伽即位佛，灰基色 + 法线细节）----------
 func _build_buddha() -> void:
+	if buddha_root != null:
+		return
 	buddha_root = Node3D.new()
 	buddha_root.name = "BuddhaRoot"
 	buddha_root.position = BUDDHA_POS
 	add_child(buddha_root)
 
-	var glb: PackedScene = load(BUDDHA_GLB)
+	var glb: PackedScene = ResourceLoader.load_threaded_get(BUDDHA_GLB)
 	var mesh_root: Node3D = glb.instantiate()
 	mesh_root.name = "BuddhaMesh"
 	mesh_root.scale = Vector3.ONE * BUDDHA_SCALE       # 0.62m → 58m（与代理总高一致）
 	mesh_root.position = Vector3(0.0, BUDDHA_GROUND_OFFSET, 0.0)  # 放大后底部贴地
 	mesh_root.rotation = Vector3(0.0, PI, 0.0)         # glTF 正面朝 -Z → 面向玩家 +Z
 	buddha_root.add_child(mesh_root)
+	_spawn_mesh_root = mesh_root
 
 	# 灰基色 + 保留法线细节：冷灰褐、高粗糙、无金属、无发光（普通黑暗中呈灰色巨影，
 	# 闪电照亮时保留蛇鳞/衣褶的体面起伏）。复用 GLB 导入的法线贴图，弃用 baseColor/金属度。
@@ -92,14 +114,42 @@ func _build_buddha() -> void:
 	stone.metallic = 0.0
 	stone.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_buddha_mat = stone
+
+	# 渐进加入：先收集全部网格部件并从渲染树摘除（不立即上传 GPU），记录相对
+	# mesh_root 的变换（含 GLB 组节点偏移），由 _step_spawn 每帧加入 1 个，
+	# 把 67 万顶点的上传开销分摊到帧间，避免生成瞬间卡顿。
+	_spawn_queue.clear()
 	for mi in mesh_root.find_children("*", "MeshInstance3D", true, false):
 		if stone.normal_texture == null:
 			var src: Material = mi.mesh.surface_get_material(0)
 			if src is StandardMaterial3D:
 				stone.normal_texture = src.normal_texture
-		mi.material_override = stone
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		var t: Transform3D = mi.transform
+		var p: Node = mi.get_parent()
+		while p != null and p != mesh_root:
+			t = (p as Node3D).transform * t
+			p = p.get_parent()
+		mi.get_parent().remove_child(mi)
+		_spawn_queue.append([mi, t])
+	print("[Buddha] 场景实例化完成，渐进加入 %d 个部件（每帧 1 个，分摊 GPU 上传）" % _spawn_queue.size())
+	_build_area()
+	_build_resonance()
+
+
+## 渐进加入：每帧从队列加入 1 个网格部件（灰材质/无阴影/无 GI），帧间分摊上传开销
+func _step_spawn() -> void:
+	if _spawn_queue.is_empty():
+		return
+	var mesh_root: Node3D = _spawn_mesh_root
+	if mesh_root == null:
+		return
+	var item: Array = _spawn_queue.pop_front()
+	var mi: MeshInstance3D = item[0]
+	mi.transform = item[1]
+	mi.material_override = _buddha_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	mesh_root.add_child(mi)
 
 
 # ---------- 道路区段（断电后玩家的自然活动区）----------
@@ -132,6 +182,9 @@ func _build_resonance() -> void:
 
 # ---------- 状态机 ----------
 func _process(delta: float) -> void:
+	_step_spawn()   # 渐进加入网格部件（每帧 1 个）
+	if state == State.NOT_ARMED and buddha_root == null:
+		_try_spawn()
 	match state:
 		State.NOT_ARMED:
 			if _can_arm():
@@ -205,13 +258,27 @@ func _do_reveal_flash() -> void:
 		var ft := create_tween()
 		ft.tween_interval(0.5)   # 第二闪熄灭后稍停，让佛影在黑暗中被看清
 		ft.tween_method(_set_fade, 1.0, 0.0, FADE_SECONDS)
-		ft.tween_callback(func(): buddha_root.visible = false)
+		ft.tween_callback(_remove_buddha)
 
 
 ## 佛影整体淡出：共享灰材质 alpha 1→0（所有网格同一材质实例）
 func _set_fade(v: float) -> void:
 	if _buddha_mat != null:
 		_buddha_mat.albedo_color.a = v
+
+
+## 淡出完毕：直接删除佛影（释放 121MB 高模资源），一局一次；状态保持 REVEALED 不再触发
+func _remove_buddha() -> void:
+	if buddha_root != null:
+		buddha_root.queue_free()
+		buddha_root = null
+	_buddha_mat = null
+	_spawn_queue.clear()
+	_spawn_mesh_root = null
+	if _resonance != null:
+		_resonance.queue_free()
+		_resonance = null
+	print("[Buddha] 佛影完全隐去，已删除（释放高模资源）")
 
 
 ## 只临时提高月光能量与环境曝光（复用 storm 的 _flash 槽让雨层/雾层同步增亮）
