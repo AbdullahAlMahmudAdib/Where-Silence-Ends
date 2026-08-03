@@ -221,8 +221,8 @@ func _play_swish() -> void:
 		p.unit_size = 2.0
 		p.max_distance = 20.0
 		p.volume_db = -8.0
+		add_child(p)   # 先入树再设世界位置
 		p.global_position = _interact_point.global_position
-		add_child(p)
 		p.play()
 
 
@@ -233,6 +233,6 @@ func _play_drop_sound() -> void:
 		p.unit_size = 2.0
 		p.max_distance = 18.0
 		p.volume_db = -5.0
+		add_child(p)   # 先入树再设世界位置
 		p.global_position = _key.global_position
-		add_child(p)
 		p.play()
