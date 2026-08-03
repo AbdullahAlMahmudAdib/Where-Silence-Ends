@@ -713,9 +713,9 @@ func _make_light(pos: Vector3, side: float, broken: bool, dead: bool) -> void:
 	else:
 		light = LightFlickerScript.new()   # 正常灯也挂脚本：支持断电事件（正常呼吸逻辑不变）
 	light.light_color = Color(1.0, 0.8, 0.52)
-	light.light_energy = 1.1
-	light.omni_range = 9.0
-	light.omni_attenuation = 0.9
+	light.light_energy = 1.6
+	light.omni_range = 10.0
+	light.omni_attenuation = 0.45   # 0.9 衰减过强（灯高 4.4m 时地面光强仅 ~4%）；0.45 下地面 ~13% 真实照亮
 	light.position = bulb_pos + Vector3(0, 0.15, 0)
 	add_child(light)
 	# 坏灯的嗡鸣此时才可播放（节点已在树内）
