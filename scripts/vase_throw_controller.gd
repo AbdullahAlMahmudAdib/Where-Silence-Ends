@@ -10,6 +10,8 @@ const LetterPaperScript := preload("res://scripts/letter_paper.gd")
 const LetterUIScript := preload("res://scripts/letter_ui.gd")
 const StickPickupScript := preload("res://scripts/stick_pickup.gd")
 const StickHolderScript := preload("res://scripts/stick_holder.gd")
+const TreeKeyEventScript := preload("res://scripts/tree_key_event.gd")
+const KeyPickupScript := preload("res://scripts/key_pickup.gd")
 
 const STICK_LAMP_INDEX := 5   # "从玩家出生点（z=88）往前数第四盏灯" = 76(1)/59(2)/42(3)/25(4) → i=5, z=25
 
@@ -58,6 +60,7 @@ var _blood_wet: AudioStreamPlayer3D
 
 signal letter_read_first_time   # 纸条首次阅读（仅一次，为下一阶段预留接口）
 signal stick_collected          # 木棍拾取（仅一次，用于后续激活第二盏灯敲树互动）
+signal courtyard_key_collected  # 钥匙拾取（仅一次，为后续院门事件预留接口）
 
 var letter_available := false   # 血泊渗出后纸条可查看
 var letter_read := false        # 已阅读过（可重复查看）
@@ -73,9 +76,20 @@ var _stick_holder: Node3D       # HeldItemRoot（第一人称持有）
 var _stick_collected_sent := false
 var _stick_sound: AudioStreamPlayer3D
 var _stick_timer := 0.0         # 距离播报计时
+
+var key_dropped := false        # 钥匙已落地
+var key_collected := false      # 已拾取钥匙
+var has_courtyard_key := false  # 持有院门钥匙
+var _tree_key: Node3D           # TreeKeyEvent（敲树互动）
+var _key_pickup: Node3D         # KeyPickup（世界钥匙）
+var _key_pick_sound: AudioStreamPlayer3D
+var _key_collected_sent := false
 ## 拾取木棍轻摩擦声（默认使用内置合成音效，可替换）
 @export var stick_pickup_stream: AudioStream
 const DEFAULT_STICK_SOUND := "res://assets/sounds/stick_pickup.wav"
+## 钥匙拾取金属声（默认使用内置合成音效，可替换）
+@export var key_pick_stream: AudioStream
+const DEFAULT_KEY_PICK := "res://assets/sounds/key_pick.wav"
 
 
 func setup(m: Node) -> void:
@@ -90,6 +104,8 @@ func setup(m: Node) -> void:
 		impact_stream = load(DEFAULT_IMPACT)
 	if stick_pickup_stream == null:
 		stick_pickup_stream = load(DEFAULT_STICK_SOUND)
+	if key_pick_stream == null:
+		key_pick_stream = load(DEFAULT_KEY_PICK)
 	# 进入游戏即后台加载碎裂 GLB（触发时通常已就绪，避免投掷瞬间卡顿）
 	ResourceLoader.load_threaded_request(VASE_GLB)
 
@@ -349,11 +365,74 @@ func _on_stick_picked() -> void:
 		_stick_sound.stream = stick_pickup_stream
 		_stick_sound.global_position = global_position
 		_stick_sound.play()
-	# stick_collected 仅一次
+	# stick_collected 仅一次 → 激活第二盏灯敲树互动
 	if not _stick_collected_sent:
 		_stick_collected_sent = true
 		stick_collected.emit()
+		_setup_tree_key()
 	print("[Stick] 拾取完成：has_stick=true，持有模型已显示")
+
+
+## 敲树掉钥匙：选第二盏灯（出生点往前数第 2 盏 = lamp_index 3、z=59）最近的树，
+## 建叶丛交互区与隐藏钥匙
+func _setup_tree_key() -> void:
+	if _tree_key != null:
+		return
+	if main == null or main.get("world") == null:
+		return
+	var tke := TreeKeyEventScript.new()
+	tke.name = "TreeKeyEvent"
+	add_child(tke)
+	tke.setup(self, _player)
+	if not tke.pick_tree(main.get("world")):
+		push_warning("[TreeKey] 未找到第二盏灯或合适树，敲树互动未激活")
+		return
+	tke.build_interact_point()
+	# 钥匙：初始藏于叶丛（隐藏不可交互），敲树后掉落
+	var key := KeyPickupScript.new()
+	key.name = "KeyPickup"
+	key.visible = false
+	add_child(key)
+	key.global_position = tke.get("_interact_point").global_position + Vector3(0, 0.05, 0)
+	tke.set("_key", key)
+	_tree_key = tke
+	key.key_picked_up.connect(_on_key_picked)
+	# 敲树声音
+	tke.tree_swish_stream = tke.get("tree_swish_stream")
+	tke.key_drop_stream = tke.get("key_drop_stream")
+	key_pick_stream_check()
+	print("[TreeKey] 敲树互动就绪：第二盏灯（z=59）附近树=%s" % tke.get("_tree").name)
+
+
+func key_pick_stream_check() -> void:
+	if key_pick_stream == null:
+		key_pick_stream = load("res://assets/sounds/key_pick.wav")
+
+
+## 钥匙拾取：置位状态、隐藏钥匙、金属声、发信号（仅一次）
+func _on_key_picked() -> void:
+	if has_courtyard_key:
+		return
+	has_courtyard_key = true
+	key_collected = true
+	if _key_pickup != null:
+		_key_pickup.queue_free()
+		_key_pickup = null
+	if key_pick_stream != null:
+		if _key_pick_sound == null:
+			_key_pick_sound = AudioStreamPlayer3D.new()
+			_key_pick_sound.name = "KeyPickSound"
+			_key_pick_sound.unit_size = 2.0
+			_key_pick_sound.max_distance = 15.0
+			_key_pick_sound.volume_db = -6.0
+			add_child(_key_pick_sound)
+		_key_pick_sound.stream = key_pick_stream
+		_key_pick_sound.global_position = global_position
+		_key_pick_sound.play()
+	if not _key_collected_sent:
+		_key_collected_sent = true
+		courtyard_key_collected.emit()
+	print("[TreeKey] 钥匙拾取完成：has_courtyard_key=true")
 
 
 ## 实例化碎裂 GLB（仅一次）并搭建节点结构
