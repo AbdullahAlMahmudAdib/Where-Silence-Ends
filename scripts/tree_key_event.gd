@@ -55,8 +55,9 @@ func pick_tree(world: Node) -> bool:
 	var best: Node3D = null
 	var best_d := 9999.0
 	for t in world.get("trees"):
-		if t.global_position.x > -3.0 or t.global_position.x < -9.5:
-			continue   # 只选左侧行道树（x -5.05~-7.45，墙后离路最近；排除森林深处树）
+		var tx: float = t.global_position.x
+		if tx > -3.0 or tx < -5.4:
+			continue   # 只选靠墙的左侧行道树（x -5.05~-5.4，树冠能伸到墙边、低枝玩家可见可敲）
 		var d: float = absf(t.global_position.z - lamp_z)
 		if d < best_d:
 			best_d = d
@@ -97,8 +98,9 @@ func build_interact_point() -> void:
 	col.shape = shape
 	_interact_point.add_child(col)
 	add_child(_interact_point)   # 先入树再设世界位置
-	# 位置：树向路面方向 3.2m（越过墙到墙内）、高 2.2m（低枝叶丛，玩家可够到）
-	_interact_point.global_position = Vector3(_tree.global_position.x + 3.2, 2.2, _tree.global_position.z)
+	# 位置：树向路面方向（树冠边缘、墙内），高 2.2m（低枝叶丛）——
+	# clamp 到 x≥-2.5（墙在 -2.75，墙内 0.25m）保证玩家射线不被墙挡住
+	_interact_point.global_position = Vector3(maxf(_tree.global_position.x + 3.0, -2.5), 2.2, _tree.global_position.z)
 	_interact_point.add_to_group("interactable")
 
 

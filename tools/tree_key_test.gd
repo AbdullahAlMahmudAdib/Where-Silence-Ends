@@ -90,7 +90,7 @@ func _initialize() -> void:
 		if t == tree:
 			continue
 		var d2: float = absf(t.global_position.z - lamp2z)
-		if t.global_position.x < -3.0 and t.global_position.x > -9.5 and d2 < other_dist:
+		if t.global_position.x < -3.0 and t.global_position.x > -5.4 and d2 < other_dist:
 			other_dist = d2
 	print("KEY: 指定树距灯 z=%.1fm（其他左侧树最近 %.1fm，应最小）" % [tree_dist, other_dist])
 	if tree_dist > other_dist:
