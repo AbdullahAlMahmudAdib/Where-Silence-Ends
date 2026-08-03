@@ -5,6 +5,8 @@ extends Node3D
 ## → 撞击瞬间切换为已有的碎裂动画（播放一次）。一局一次，不依赖运行时物理。
 ## 为下一轮血事件预留 blood_reveal_started 状态接口（本轮不实现）。
 
+const BloodPuddleScript := preload("res://scripts/blood_puddle.gd")
+
 const VASE_GLB := "res://blend/vase_shatter_v001.glb"
 const VASE_ANIM := "VaseAnim"     # 真实动画名（资产检查确认）
 const VASE_SCALE := 1.7           # 花瓶+花整体放大（0.12m 瓶 → 0.2m、花 0.29 → 0.5m，3.5m 外可见）
@@ -14,6 +16,8 @@ const DEFAULT_IMPACT := "res://assets/sounds/vase_impact.wav"
 ## 破风声 / 撞击碎裂声（默认使用内置合成音效，可在编辑器替换）
 @export var whoosh_stream: AudioStream
 @export var impact_stream: AudioStream
+## 湿润落地声（血泊渗出用，极轻；无资源时安全跳过——不合成占位音）
+@export var blood_wet_stream: AudioStream
 
 const THROW_DELAY_MIN := 0.7      # 童声结束后等待下限
 const THROW_DELAY_MAX := 1.1      # 上限
@@ -41,7 +45,10 @@ var _flight_tween: Tween
 var vase_throw_triggered := false # 一局一次
 var vase_in_flight := false
 var vase_shattered := false
-var blood_reveal_started := false # 预留：下一轮渗血事件接口（本轮不实现）
+var blood_reveal_started := false # 血泊渗出已启动（一局一次）
+var blood_reveal_finished := false # 血泊全部阶段完成
+var _blood_root: Node3D          # BloodPuddleRoot
+var _blood_wet: AudioStreamPlayer3D
 
 
 func setup(m: Node) -> void:
@@ -165,7 +172,29 @@ func _shatter_vase() -> void:
 	else:
 		push_warning("[VaseThrow] 未配置 impact_stream（碎裂撞击声），已跳过")
 	vase_shattered = true
+	# 血泊：碎裂后由 BloodPuddleRoot 渗出（一局一次；不随碎片漂移）
+	if not blood_reveal_started:
+		blood_reveal_started = true
+		if _blood_root != null:
+			_blood_root.start_blood(_impact_pos)
+			# 湿润落地声（极轻；无资源时跳过）
+			if blood_wet_stream != null:
+				if _blood_wet == null:
+					_blood_wet = AudioStreamPlayer3D.new()
+					_blood_wet.name = "BloodWetPlayer"
+					_blood_wet.unit_size = 2.0
+					_blood_wet.max_distance = 15.0
+					_blood_wet.volume_db = -8.0
+					add_child(_blood_wet)
+				_blood_wet.stream = blood_wet_stream
+				_blood_wet.global_position = _impact_pos
+				_blood_wet.play()
 	print("[VaseThrow] 撞击碎裂：落点=%s 动画=%s" % [_impact_pos, VASE_ANIM])
+
+
+## 血泊完成回调（BloodPuddle 动画结束后）
+func _on_blood_finished() -> void:
+	blood_reveal_finished = true
 
 
 ## 实例化碎裂 GLB（仅一次）并搭建节点结构
@@ -193,6 +222,12 @@ func _ensure_assets() -> void:
 	_shatter_root.name = "VaseShatterRoot"
 	_shatter_root.scale = Vector3.ONE * VASE_SCALE   # 放大（0.12m 瓶 → 0.2m，花 → 0.5m）
 	_flight_root.add_child(_shatter_root)
+
+	# 血泊节点（独立子树，初始隐藏，对齐撞击点）
+	_blood_root = BloodPuddleScript.new()
+	_blood_root.name = "BloodPuddleRoot"
+	add_child(_blood_root)
+	_blood_root.blood_finished.connect(_on_blood_finished)
 	# 完整花瓶（GLB 内静态节点）+ 动画播放器
 	_vase_intact = _shatter_root.find_child("Vase_Intact", true, false) as Node3D
 	for c in _shatter_root.find_children("*", "AnimationPlayer", true, false):
