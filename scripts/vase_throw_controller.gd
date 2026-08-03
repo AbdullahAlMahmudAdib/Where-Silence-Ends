@@ -72,6 +72,7 @@ var _stick_pickup: Node3D       # StickPickup（世界木棍）
 var _stick_holder: Node3D       # HeldItemRoot（第一人称持有）
 var _stick_collected_sent := false
 var _stick_sound: AudioStreamPlayer3D
+var _stick_timer := 0.0         # 距离播报计时
 ## 拾取木棍轻摩擦声（默认使用内置合成音效，可替换）
 @export var stick_pickup_stream: AudioStream
 const DEFAULT_STICK_SOUND := "res://assets/sounds/stick_pickup.wav"
@@ -271,6 +272,21 @@ func _on_letter_first_read() -> void:
 	stick_available = true
 	_spawn_stick()
 	print("[Letter] 纸条首次阅读完成 → 木棍可拾取")
+
+
+## 实时播报：木棍存在且未拾取时，每 0.5s 在终端打印玩家与木棍的距离和方位（帮助定位）
+func _process(delta: float) -> void:
+	if _stick_pickup == null or not _stick_pickup.visible or _player == null:
+		return
+	_stick_timer += delta
+	if _stick_timer < 0.5:
+		return
+	_stick_timer = 0.0
+	var rel: Vector3 = _stick_pickup.global_position - _player.global_position
+	var fwd: Vector3 = -_player.global_transform.basis.z
+	var ahead := "前方" if rel.dot(fwd) > 0.0 else "后方"
+	var side := "左" if rel.cross(fwd).y > 0.0 else "右"
+	print("[Stick] 木棍距离 %.1fm（%s%s）— 第四盏灯在 z=59 附近，木棍在灯光亮斑下" % [rel.length(), ahead, side])
 
 
 ## 生成木棍（StickPickup）：第四盏路灯（lamp_index==3，z=59）灯杆旁路肩
