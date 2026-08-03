@@ -128,10 +128,10 @@ static func wind_hiss(seed_val: int = 303) -> AudioStreamWAV:
 static func rustle(seed_val: int = 404) -> AudioStreamWAV:
 	var n := white_noise(SR * 8, seed_val)
 	bandpass(n, 2500.0, 6500.0)
-	# 随机阵发性包络：一阵一阵的沙沙声
+	# 阵发性包络：连续慢正弦（5.8Hz 平滑涌动）。
+	# 注意：旧版用 0.35s 块相位突变，每 0.35s 一次响度跳变 → 2.9Hz 脉冲（"直升机声"）。
 	for i in n.size():
-		var block := int(i / float(SR) / 0.35)
-		var mod := 0.55 + 0.45 * sin(float(i) * 0.00137 + float(block) * 2.1)
+		var mod := 0.55 + 0.45 * sin(float(i) * 0.00164)
 		n[i] *= mod * mod
 	return make_wav(normalize(n, 0.3), true)
 
@@ -474,10 +474,10 @@ static func rain_canopy(seed_val: int = 1701) -> AudioStreamWAV:
 	var n := int(SR * 6)
 	var nz := white_noise(n, seed_val)
 	bandpass(nz, 700.0, 3800.0)
-	# 叶片受击的阵发性：一阵一阵的沙沙
+	# 叶片受击的阵发性：连续慢正弦（8.3Hz 平滑涌动）。
+	# 注意：旧版用 0.22s 块相位突变，每 0.22s 一次响度跳变 → 4.5Hz 脉冲（"直升机声"）。
 	for i in n:
-		var block := int(i / float(SR) / 0.22)
-		var mod := 0.55 + 0.45 * sin(float(i) * 0.0019 + float(block) * 2.3)
+		var mod := 0.55 + 0.45 * sin(float(i) * 0.00237)
 		nz[i] *= mod
 	return make_wav(normalize(nz, 0.4), true)
 
