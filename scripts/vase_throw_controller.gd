@@ -294,7 +294,8 @@ func _spawn_stick() -> void:
 	add_child(stick)
 	# 灯杆旁路肩（泥土地）：杆在 side*LAMP_X=3.05（i=3 右侧）→ 木棍 x≈3.5、z 略偏后
 	var pole_x := (1.0 if STICK_LAMP_INDEX % 2 == 1 else -1.0) * 3.05
-	stick.global_position = Vector3(pole_x + 0.25, 0.02, lamp_pos.z + 0.6)   # 灯杆旁 0.25m 路肩
+	# 光池亮斑中心附近（灯光照亮，玩家走近/手电扫过即发现；距灯杆约 1.2m 在规格内）
+	stick.global_position = Vector3(pole_x - 1.2, 0.02, lamp_pos.z - 0.2)
 	stick.rotation.y = 0.4
 	stick.setup(self)
 	stick.stick_available = true   # 首次阅读后才可拾取（get_prompt 同时受 letter_read 约束）

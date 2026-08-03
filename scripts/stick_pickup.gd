@@ -25,8 +25,8 @@ func setup(controller: Node) -> void:
 	cyl.radial_segments = 8
 	mi.mesh = cyl
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.32, 0.24, 0.16)   # 湿木材深褐
-	mat.roughness = 0.85
+	mat.albedo_color = Color(0.47, 0.38, 0.26)   # 湿木材（比泥土亮一档，手电/路灯下可见）
+	mat.roughness = 0.7
 	mat.metallic = 0.0
 	mi.material_override = mat
 	# 平躺地面，微倾（自然掉落）

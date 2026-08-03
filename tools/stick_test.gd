@@ -72,9 +72,10 @@ func _initialize() -> void:
 		quit(1)
 		return
 	var p2: Vector3 = stick.global_position; p2.y = 0.0
-	var lp2: Vector3 = lamp4.global_position; lp2.y = 0.0
-	var dist_to_lamp: float = p2.distance_to(lp2)   # 水平距离（灯高 4.4m 不计）
-	print("STICK: 木棍=%s 距第四盏灯水平=%.2fm（应 0.5~1.8）" % [stick.global_position, dist_to_lamp])
+	# 灯杆位置（lamp_index=3 → side=+1 → 杆 x=3.05、z=59）；灯本体在灯臂末端（x=1.83）不计
+	var pole_pos := Vector3(3.05, 0.0, lamp4.global_position.z)
+	var dist_to_lamp: float = p2.distance_to(pole_pos)
+	print("STICK: 木棍=%s 距第四盏灯杆水平=%.2fm（应 0.5~1.8）" % [stick.global_position, dist_to_lamp])
 	if dist_to_lamp > 1.8 or dist_to_lamp < 0.3:
 		print("STICK FAIL: 木棍不在第四盏灯旁")
 		quit(1)
