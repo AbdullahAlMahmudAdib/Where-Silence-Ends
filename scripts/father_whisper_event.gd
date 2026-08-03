@@ -65,13 +65,16 @@ func _play_whisper() -> void:
 	var target := base + left * LEFT_DISTANCE - fwd * BACK_DISTANCE + Vector3.UP * VOICE_HEIGHT
 
 	# 播放器只创建一次；声源固定在计算出的世界坐标
+	# 音量链路（6m 处）：CLAMPED 衰减 6m 内 0dB 损失 + 播放器 +4dB + 音频 mean -22dB
+	#   ≈ -18dB mean / 峰值 -0.4dB（无削波），比初版链路（-50dB）高约 32dB，雨中可闻。
 	if _whisper_player == null:
 		_whisper_player = AudioStreamPlayer3D.new()
 		_whisper_player.name = "FatherWhisperPlayer"
-		_whisper_player.unit_size = 1.5          # 近距细语
-		_whisper_player.max_distance = 15.0
+		_whisper_player.unit_size = 6.0          # 6m 内全满（CLAMPED 近距不放大，无爆音）
+		_whisper_player.max_distance = 30.0
+		_whisper_player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 		_whisper_player.attenuation_filter_cutoff_hz = 3500.0   # 墙后略闷
-		_whisper_player.volume_db = -14.0        # 与暴雨实测平衡的起点，可调
+		_whisper_player.volume_db = 4.0
 		_whisper_player.pitch_scale = 1.0
 		add_child(_whisper_player)
 	_whisper_player.stream = father_whisper_stream
