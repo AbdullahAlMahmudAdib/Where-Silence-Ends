@@ -561,27 +561,29 @@ func _build_special_house(house: Node3D, wh: Array) -> void:
 	var roof_h := 2.0 + w * 0.09
 	var front := -d * 0.5
 
-	# 门洞锚点（HouseDoorRoot）：贴在 GLB 前墙门洞前缘。GLB（house_01.glb）
-	# 前墙比规格面（front）凸出 1.32m，程序化门框/门板已删除——门洞即"门"，
-	# 结局无开门动画；唯一交互是敲门交互区。
+	# 门洞锚点（HouseDoorRoot）：贴在真实墙面（front=-d*0.5）。GLB（house_01.glb）
+	# 墙面就在规格面——没有 1.32m 凸出（凸出的只有门槛，门槛 x∈[-5.575,-5.45]）。
+	# 墙面上是 GLB 内建的一扇闭合木门（wood surface 中 1.5×2.3 的门板，与窗框
+	# 共享同一 surface，非独立网格——无法单独旋转，开门动画需先在 Blender 中
+	# 把门板拆成独立对象）。唯一交互是敲门（交互区/真门碰撞 → 敲门序列）。
 	var door: StaticBody3D = DoorScript.new()
-	door.position = Vector3(front - 1.32, 0, 0)
+	door.position = Vector3(front, 0, 0)
 	door.rotation.y = -PI / 2.0
 	door.build_door()
 	house.add_child(door)
 	special_door = door
 	special_house = house
 
-	# 敲门交互区（HouseDoorInteractArea）：贴在门洞前、覆盖整洞口
-	# （2.0×3.9×0.2，与洞口同宽同高）。射线命中洞口任意位置都解析到这里，
-	# 门洞内的碰撞/装饰不会抢走交互。
+	# 敲门交互区（HouseDoorInteractArea）：紧贴真门表面——面向玩家的一面在
+	# 门板前 0.06m（0.03~0.08 规范内），覆盖整扇门 + 门框（1.7×2.5）。
+	# 射线命中真门任意可见位置都解析到这里；RealHouseDoorCollision 同转发。
 	var area := DoorInteractAreaScript.new()
 	area.name = "HouseDoorInteractArea"
-	area.position = Vector3(0, 1.95, 0.18)   # 洞口外 0.18m（局部 +z → 世界 -x 朝玩家）
+	area.position = Vector3(0, 1.25, 0.14)
 	door.add_child(area)
 	var area_col := CollisionShape3D.new()
 	var area_shape := BoxShape3D.new()
-	area_shape.size = Vector3(2.0, 3.9, 0.2)
+	area_shape.size = Vector3(1.7, 2.5, 0.1)
 	area_col.shape = area_shape
 	area.add_child(area_col)
 	special_door_interact_area = area
@@ -646,9 +648,10 @@ func _build_special_house(house: Node3D, wh: Array) -> void:
 
 # ---------- 红灯笼户灯光联动（全巷断电全灭 / 院门打开复明）----------
 
-## 断电：红灯笼户全部灯光熄灭（窗户全灭 + 红灯笼灭 + 门口闪灯断电 + 门缝暖光灭）。
+## 断电：红灯笼户全部灯光熄灭（窗户全灭 + 红灯笼灭 + 门口闪灯断电）。
 ## 由 ambience._blackout_lights()（玩家走到第二盏路灯）触发；窗口 steady_level=0
 ## 即锁定为灭，之后敲门（_lights_on）会再锁定为稳定亮光，状态可叠加。
+## （悬在墙外的门缝暖光平面已删除——门前不再有黄色平面。）
 func blackout_special_house_lights() -> void:
 	if special_house == null:
 		return
@@ -661,12 +664,10 @@ func blackout_special_house_lights() -> void:
 		special_lantern_mat.emission_energy_multiplier = 0.0
 	if special_lantern_light != null:
 		special_lantern_light.light_energy = 0.0
-	if special_door != null and special_door.has_method("set_interior_glow"):
-		special_door.set_interior_glow(false)
 	print("[World] 红灯笼户灯光熄灭（断电联动）")
 
 
-## 院门完全打开：红灯笼户灯光复明（窗户恢复呼吸、红灯笼复明、门口闪灯复活、门缝暖光亮）。
+## 院门完全打开：红灯笼户灯光复明（窗户恢复呼吸、红灯笼复明、门口闪灯复活）。
 ## 由 girl_reveal_event 在 courtyard_gate_opened_signal 时调用；未断电时执行也无害（幂等）。
 func restore_special_house_lights() -> void:
 	if special_house == null:
@@ -681,8 +682,6 @@ func restore_special_house_lights() -> void:
 		special_lantern_mat.emission_energy_multiplier = 1.6
 	if special_lantern_light != null:
 		special_lantern_light.light_energy = 0.55
-	if special_door != null and special_door.has_method("set_interior_glow"):
-		special_door.set_interior_glow(true)
 	print("[World] 红灯笼户灯光复明（院门打开联动）")
 
 

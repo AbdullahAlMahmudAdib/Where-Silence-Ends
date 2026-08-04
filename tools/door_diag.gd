@@ -34,7 +34,10 @@ func _dump() -> void:
 		if "door" in n or "men" in n or "half" in n or "plank" in n or "board" in n:
 			doorish += 1
 			print("  [GLB门类] %s (%s) pos=%s rot=%s" % [c.name, c.get_parent().name, c.position, c.rotation_degrees])
-	print("  GLB 门类网格数量=%d（0=GLB 无门网格）" % doorish)
+	# 注意：按节点名搜索查不到"网格内部"的门板——house_01.glb 整栋是单个
+	# MeshInstance3D（House，6 surface），闭合木门是 wood surface 里的门板盒
+	# （1.5×2.3，z∈[-0.75,0.75]），与窗框共享同一 surface，不是独立对象。
+	print("  GLB 门类节点数=%d（仅按节点名；门板在单网格 surface 内，见 door.gd 注释）" % doorish)
 	var sb_count := 0
 	for c in house.find_children("*", "StaticBody3D", true, false):
 		sb_count += 1

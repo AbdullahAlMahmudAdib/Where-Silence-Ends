@@ -6,9 +6,10 @@ extends Node3D
 ## "爸爸……" / "那些花，开得可红了。" / "你不是一直想见我吗？"
 ##
 ## - 一局一次：knock() 置位后不再触发（重复敲门/暂停恢复均不重复）；
-## - 门洞本身绝不响应 E（HouseDoorRoot 不属于 interactable 组），
-##   唯一人工交互是 HouseDoorInteractArea（条件：院门已开、未敲过门、
-##   玩家在院内、距洞口 1.2~2.0m、无纸条界面）；
+## - 唯一人工交互是敲门（条件：院门已开、未敲过门、玩家在院内、距门
+##   1.2~2.0m、无纸条界面）；射线命中真门任意位置都解析到这里：
+##   HouseDoorInteractArea（紧贴门面 0.06m，覆盖整扇门）与
+##   RealHouseDoorCollision（真门面板同尺寸碰撞）转发同一个 knock()；
 ## - 灯光亮起：红灯笼户所有窗户锁定为稳定亮光 + 门口闪灯停止闪烁；
 ## - 剪影：程序生成的女孩剪影贴图（儿童身高体态 + 及肩发轮廓），无清晰面孔、
 ##   不发光、不挥手、不靠近玻璃、台词期间基本静止；
@@ -16,9 +17,11 @@ extends Node3D
 ##   句间停顿内嵌）：播放 → await AudioStreamPlayer3D.finished（真实播放完成
 ##   信号）→ final_dialogue_finished=true → 停顿约 0.8s → 结局。
 ##   资源缺失时输出明确警告并按配置后备时长等待，不提前结束、不卡死结局；
-## - 程序化门框/门板已删除（曾悬在墙外形成伪门），门洞即"门"，无开门动画：
-##   最后一句台词真实播放完（final_dialogue_finished）→ 停顿约 0.8s →
-##   直接淡黑 + 环境音淡出 → 制作名单（不再旋转任何门节点）。
+## - 真门是 GLB 单网格内建的闭合木门（wood surface 的门板，与窗框同面），
+##   不是独立网格（情况 B）——无法单独旋转，开门动画需先在 Blender 中把
+##   门板拆成独立对象。本轮无开门动画：最后一句台词真实播放完
+##   （final_dialogue_finished）→ 停顿约 0.8s → 直接淡黑 + 环境音淡出 →
+##   制作名单（不旋转任何门节点）。
 signal girl_revealed      # 女儿剪影显现时发出（仅一次）
 signal dialogue_finished  # 最终台词播放完成（或资源缺失跳过）时发出——验证用
 
@@ -96,7 +99,9 @@ func _on_gate_opened_rearm() -> void:
 			world.restore_special_house_lights()
 
 
-## 敲门交互区挂上事件回调（幂等；交互区已由建房时创建）
+## 敲门交互区挂上事件回调（幂等；交互区与真门碰撞均已由建房时创建）。
+## 交互区（HouseDoorInteractArea）与真门碰撞（RealHouseDoorCollision）都转发
+## 到同一个剧情控制器——射线命中真门任意可见位置都解析为同一个敲门交互。
 func _arm_interact_area() -> void:
 	if _interact_area == null and main != null and main.get("world") != null:
 		var world: Node = main.get("world")
@@ -109,6 +114,10 @@ func _arm_interact_area() -> void:
 		push_warning("[GirlReveal] 未找到 HouseDoorInteractArea，敲门互动未激活")
 		return
 	_interact_area.set("owner_event", self)
+	if _door != null:
+		for c in _door.find_children("*", "StaticBody3D", true, false):
+			if c.name == "RealHouseDoorCollision":
+				c.set("owner_event", self)
 	print("[GirlReveal] 门口敲门互动就绪：%s（门=%s）" % [_interact_area.name, _door.name if _door != null else "?"])
 
 
@@ -133,8 +142,8 @@ func get_door_prompt() -> String:
 
 
 ## 敲门：三次敲门声 → 约 0.8~1.2s → 房屋灯光亮起 → 稍候剪影出现 + 最终台词。
-## 置位 door_knocked/ending_started 后提示自动消失、禁止再次交互；
-## 门洞本身无门板可开（HouseDoorRoot 不属于 interactable 组，E 永远无法开门）。
+## 置位 door_knocked/ending_started 后提示自动消失、禁止再次交互。
+## E 只敲门永不"开门"（真门是 GLB 内建网格，非独立对象——无开门动画）。
 func knock() -> void:
 	if door_knocked or ending_started:
 		return
@@ -255,7 +264,8 @@ func _on_dialogue_finished() -> void:
 
 
 ## 台词完成统一链：置 final_dialogue_finished（绝不提前）→ 停顿约 0.8s →
-## 直接进入结局（门洞无门板可旋转——程序化门框/门板已删除，不再有开门动画）。
+## 直接进入结局（真门是 GLB 内建网格非独立对象——情况 B，无开门动画；
+## 需先在 Blender 中把门板拆成独立对象才能做开门动画）。
 func _finish_dialogue() -> void:
 	if final_dialogue_finished:
 		return

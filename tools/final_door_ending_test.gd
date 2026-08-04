@@ -1,10 +1,11 @@
 extends SceneTree
 ## 最终门洞 + 制作名单全链路验证（headless）：
 ## A 新游戏启动：开始页无制作名单、主菜单正常
-## B 门洞交互：院门未开不能隔墙敲门 → 开门后院内对准门洞显示 [E] 敲门（真实射线）→
-##   移开视线提示消失 → 按 E 只敲门、门洞无门板可开（伪门已删）
+## B 门洞交互：院门未开不能隔墙敲门 → 开门后院内对准真门显示 [E] 敲门（真实射线；
+##   门板中心/上半部/下半部均解析）→ 门前无可见网格（黄色平面已删）→
+##   移开视线提示消失 → 按 E 只敲门、门洞无伪门板（伪门已删）
 ## C 最终结局：三句台词（探针）播完 → final_dialogue_finished → 等约 0.8s →
-##   淡黑开始（门洞无门板，无开门动画）→ 制作名单
+##   淡黑开始（真门为 GLB 内建网格非独立对象，无开门动画）→ 制作名单
 ## D 制作名单：淡黑 + 环境音淡出 → 制作名单出现一次 → 结束按钮 →
 ##   返回标题后 credits 重置，再次开始不残留
 ## 运行：godot --headless --path <project> --script res://tools/final_door_ending_test.gd
@@ -74,6 +75,37 @@ func _initialize() -> void:
 	print("TEST B2: 玩家=%s 距交互区=%.2fm 提示=\"%s\" 透明度=%.2f（应 [E] 敲门 且可见）" % [player.global_position, player.global_position.distance_to(area.global_position), ui._prompt.text, ui._prompt.modulate.a])
 	if ui._prompt.text != "[E] 敲门" or ui._prompt.modulate.a < 0.5:
 		print("TEST FAIL B2: 对准门未显示 [E] 敲门（射线被遮挡或条件不满足）")
+		quit(1)
+		return
+	# B2b 对准真门门板（GLB 内建木门，墙面处）上/中/下三处：都解析为敲门提示
+	# （真实墙面在 house.x-4.25；门板 1.5×2.3，中心 y=1.15）
+	var house: Node3D = world.get("special_house") as Node3D
+	var panel_x: float = house.global_position.x - 4.31
+	var cam2: Camera3D = player.get("camera")
+	var aims := {"上半部": Vector3(panel_x, 2.0, -2.0), "中心": Vector3(panel_x, 1.15, -2.0), "下半部": Vector3(panel_x, 0.5, -2.0)}
+	var aim_ok := true
+	for k in aims.keys():
+		player.rotation.y = atan2(-(aims[k].x - cam2.global_position.x), -(aims[k].z - cam2.global_position.z))
+		player.head.rotation.x = asin((aims[k].y - cam2.global_position.y) / cam2.global_position.distance_to(aims[k]))
+		await create_timer(0.15, true).timeout
+		var h2 = player.get("ray").get_collider()
+		var hit_ok: bool = h2 != null and h2.is_in_group("interactable")
+		var prompt_ok: bool = ui._prompt.text == "[E] 敲门"
+		print("TEST B2b: 对准真门%s → hit=%s interactable=%s 提示=\"%s\"（应 true/[E] 敲门）" % [k, h2.name if h2 else "无", str(hit_ok), ui._prompt.text])
+		if not hit_ok or not prompt_ok:
+			aim_ok = false
+	# B2c 门前无可见网格（黄色暖光平面已删）；真门碰撞与交互区贴合门面
+	var door_meshes := door.find_children("*", "MeshInstance3D", true, false).size()
+	# 交互区距门根（门局部 +z 朝玩家；世界 x 偏移取负号还原）
+	var area_face_z: float = -(area.global_position - door.global_position).x
+	var panel_front: float = area_face_z + 0.05   # 交互区薄盒 0.1：玩家侧 = 中心 + 0.05
+	print("TEST B2c: 门前可见网格数=%d（应 0） 交互区中心距门根=%.3f（玩家侧应在门板前 0.03~0.08m）" % [door_meshes, area_face_z])
+	if door_meshes != 0 or panel_front < 0.16 or panel_front > 0.21:
+		print("TEST FAIL B2c: 门前仍有可见网格或交互区未贴合门面")
+		quit(1)
+		return
+	if not aim_ok:
+		print("TEST FAIL B2b: 对准真门门板未显示 [E] 敲门")
 		quit(1)
 		return
 	# B3 移开视线 → 提示消失（set_prompt("") 淡出 alpha，不清文本）
@@ -169,15 +201,13 @@ func _initialize() -> void:
 		print("TEST FAIL C4: 台词结束后未等待约 0.8s 就进入结局")
 		quit(1)
 		return
-	# C5 门洞无任何开门对象（程序化门框/门板已删）：door 下无门板类长方体网格
-	var box_meshes := 0
-	for mi in door.find_children("*", "MeshInstance3D", true, false):
-		if mi.mesh is BoxMesh:
-			box_meshes += 1
+	# C5 门洞无任何可见网格（黄色暖光平面已删，伪门板已删）：
+	# door 下无 MeshInstance3D，只有碰撞（洞口封堵 + 真门碰撞 + 交互区）
+	var door_meshes_c5 := door.find_children("*", "MeshInstance3D", true, false).size()
 	var colliders := door.find_children("*", "CollisionShape3D", true, false).size()
-	print("TEST C5: 门洞门板类长方体网格=%d（应 0） 碰撞体=%d（应 ≥1 洞口封堵）" % [box_meshes, colliders])
-	if box_meshes != 0 or colliders < 1:
-		print("TEST FAIL C5: 门洞残留门板类网格或洞口无封堵碰撞")
+	print("TEST C5: 门洞可见网格=%d（应 0） 碰撞体=%d（应 ≥1 洞口封堵）" % [door_meshes_c5, colliders])
+	if door_meshes_c5 != 0 or colliders < 1:
+		print("TEST FAIL C5: 门洞残留可见网格或洞口无封堵碰撞")
 		quit(1)
 		return
 	print("TEST C: PASS")

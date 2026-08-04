@@ -1,10 +1,11 @@
 extends SceneTree
 ## 红灯笼户灯光断电/复明联动验证（headless）：
-## A 开局整户灯光齐亮（窗户呼吸 + 红灯笼 + 门缝暖光 + 门口闪灯）/
+## A 开局整户灯光齐亮（窗户呼吸 + 红灯笼 + 门口闪灯）/
 ## B 全巷断电（ambience._blackout_lights，等价玩家走到第二盏路灯）后整户全灭 /
 ## C 院门打开（courtyard_gate_opened_signal）后整户复明（窗户恢复呼吸）/
 ## D 断电→开门→敲门 全链：敲门后窗户锁定 1.7 + 门口闪灯稳定亮（revive 后再转稳定）/
 ## E 路灯保持熄灭（永不复活，红灯笼户复明不影响路灯）。
+## 注：门缝暖光平面已删除（曾悬在墙外 1.32m 形成门前黄色平面），不再参与联动。
 ## 运行：godot --headless --path <project> --script res://tools/house_light_blackout_test.gd
 
 const LightFlickerScript := preload("res://scripts/light_flicker.gd")
@@ -37,12 +38,6 @@ func _window_steadies() -> Array:
 			out.append(float(c.get("steady_level")))
 	return out
 
-## 门缝暖光 emission 倍数
-func _door_glow() -> float:
-	var gp: Node = world.special_door.get("_glow_plane")
-	var m := gp.material_override as StandardMaterial3D
-	return m.emission_energy_multiplier
-
 func _initialize() -> void:
 	main = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
@@ -64,9 +59,9 @@ func _initialize() -> void:
 	for s in ws:
 		if s != -1.0:
 			all_breathe = false
-	print("HOUSE A: 开局 窗户数=%d 全呼吸=%s 红灯笼emission=%.1f light=%.2f 门缝光=%.1f 闪灯off=%s" % [
-		ws.size(), str(all_breathe), lm.emission_energy_multiplier, ll.light_energy, _door_glow(), str(flicker.get("_off"))])
-	if ws.size() != 4 or not all_breathe or lm.emission_energy_multiplier < 1.5 or ll.light_energy < 0.5 or _door_glow() < 1.5 or bool(flicker.get("_off")):
+	print("HOUSE A: 开局 窗户数=%d 全呼吸=%s 红灯笼emission=%.1f light=%.2f 闪灯off=%s" % [
+		ws.size(), str(all_breathe), lm.emission_energy_multiplier, ll.light_energy, str(flicker.get("_off"))])
+	if ws.size() != 4 or not all_breathe or lm.emission_energy_multiplier < 1.5 or ll.light_energy < 0.5 or bool(flicker.get("_off")):
 		print("HOUSE FAIL A: 开局灯光状态异常")
 		quit(1)
 		return
@@ -79,9 +74,9 @@ func _initialize() -> void:
 	for s in ws:
 		if s != 0.0:
 			all_off = false
-	print("HOUSE B: 断电后 窗户全灭=%s 红灯笼emission=%.1f light=%.2f 门缝光=%.1f 闪灯off=%s" % [
-		str(all_off), lm.emission_energy_multiplier, ll.light_energy, _door_glow(), str(flicker.get("_off"))])
-	if not all_off or lm.emission_energy_multiplier > 0.01 or ll.light_energy > 0.01 or _door_glow() > 0.01 or not bool(flicker.get("_off")):
+	print("HOUSE B: 断电后 窗户全灭=%s 红灯笼emission=%.1f light=%.2f 闪灯off=%s" % [
+		str(all_off), lm.emission_energy_multiplier, ll.light_energy, str(flicker.get("_off"))])
+	if not all_off or lm.emission_energy_multiplier > 0.01 or ll.light_energy > 0.01 or not bool(flicker.get("_off")):
 		print("HOUSE FAIL B: 断电后红灯笼户灯光未全灭")
 		quit(1)
 		return
@@ -95,9 +90,9 @@ func _initialize() -> void:
 	for s in ws:
 		if s != -1.0:
 			all_breathe = false
-	print("HOUSE C: 开门后 窗户恢复呼吸=%s 红灯笼emission=%.1f light=%.2f 门缝光=%.1f 闪灯off=%s energy=%.2f" % [
-		str(all_breathe), lm.emission_energy_multiplier, ll.light_energy, _door_glow(), str(flicker.get("_off")), (flicker as OmniLight3D).light_energy])
-	if not all_breathe or lm.emission_energy_multiplier < 1.5 or ll.light_energy < 0.5 or _door_glow() < 1.5 or bool(flicker.get("_off")) or (flicker as OmniLight3D).light_energy <= 0.01:
+	print("HOUSE C: 开门后 窗户恢复呼吸=%s 红灯笼emission=%.1f light=%.2f 闪灯off=%s energy=%.2f" % [
+		str(all_breathe), lm.emission_energy_multiplier, ll.light_energy, str(flicker.get("_off")), (flicker as OmniLight3D).light_energy])
+	if not all_breathe or lm.emission_energy_multiplier < 1.5 or ll.light_energy < 0.5 or bool(flicker.get("_off")) or (flicker as OmniLight3D).light_energy <= 0.01:
 		print("HOUSE FAIL C: 开门后红灯笼户灯光未复明")
 		quit(1)
 		return
