@@ -47,7 +47,7 @@ func _initialize() -> void:
 			shadow_off += 1
 	print("CHECK: MeshInstances=%d (全部 12)  normal_materials=%d  shadow_off=%d/%d" % [mi_count, normal_count, shadow_off, mi_count])
 	print("CHECK: AABB pos=%s size=%s" % [aabb.position, aabb.size])
-	print("CHECK: 总高=%.1fm（应≈70，BUDDHA_HEIGHT） 最大宽=%.1fm 底部z=%.1f（应≈0）" % [aabb.size.y, aabb.size.x, aabb.position.y])
+	print("CHECK: 总高=%.1fm（应≈80，BUDDHA_HEIGHT） 最大宽=%.1fm 底部z=%.1f（应≈0）" % [aabb.size.y, aabb.size.x, aabb.position.y])
 	print("CHECK: buddha_root 位置=%s（应 (0,0,-120)）" % [broot.global_position])
 	print("BUDDHA REAL CHECK DONE")
 	quit(0)

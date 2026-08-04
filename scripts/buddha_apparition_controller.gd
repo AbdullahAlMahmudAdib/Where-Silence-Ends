@@ -22,7 +22,7 @@ const AudioSynthScript := preload("res://scripts/audio_synth.gd")
 enum State { NOT_ARMED, ARMED, REVEALED }
 
 const BUDDHA_POS := Vector3(0.0, 0.0, -120.0)  # 前方道路尽头远处：道路 z=-110 终止后沿中轴继续延伸；玩家在道路区段 z 0~60 时距离 120~180m
-const BUDDHA_HEIGHT := 70.0                    # 正式模型总高 70m（35~70m 试验区间上限；原 58m 用户要求再放大）
+const BUDDHA_HEIGHT := 80.0                    # 正式模型总高 80m（原 58m → 70m → 80m，用户逐步要求放大）
 const SPAWN_TRIGGER_Z := 59.0                  # 玩家沿路走到第二个路灯（z≤59）才生成佛影（开局不加载 121MB 高模，防卡）
 const BUDDHA_GLB := "res://assets/buddha/naga_enthroned_buddha.glb"
 const BUDDHA_SCALE := BUDDHA_HEIGHT / 0.62     # 原始 GLB 总高 0.62m → 70m（≈112.90）

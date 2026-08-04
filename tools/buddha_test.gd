@@ -88,7 +88,7 @@ func _run() -> void:
 	var dist: float = player.global_position.distance_to(broot.global_position)
 	print("BUDDHA: world_origin=%s size=%s 总高=%.1fm 距离玩家=%.1fm" % [aabb.position, aabb.size, aabb.size.y, dist])
 	print("BUDDHA 位置检查: x=%.1f（应≈0 道路中轴） z=%.1f（应 < -100 道路尽头远处）" % [broot.global_position.x, broot.global_position.z])
-	print("BUDDHA 高度检查: %.1fm（应 35~70m） 距离检查: %.1fm（应 100~180m）" % [aabb.size.y, dist])
+	print("BUDDHA 高度检查: %.1fm（应≈80，BUDDHA_HEIGHT） 距离检查: %.1fm（应 100~180m）" % [aabb.size.y, dist])
 
 	# 4) 望向佛像（= 望向道路前方）→ REVEALED → 受控双闪（此后 FPS 采样进入"道路前方"桶）
 	_looking_road = true
