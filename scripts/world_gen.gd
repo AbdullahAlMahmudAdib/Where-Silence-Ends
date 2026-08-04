@@ -11,11 +11,13 @@ const LightFlickerScript := preload("res://scripts/light_flicker.gd")
 const WindowGlowScript := preload("res://scripts/window_glow.gd")
 const TextureGenScript := preload("res://scripts/texture_gen.gd")
 const AudioSynthScript := preload("res://scripts/audio_synth.gd")
+const WorldBoundariesScript := preload("res://scripts/world_boundaries.gd")
 
 const ROAD_HALF := 1.65          # 路面半宽
 const LANE_LEN := 220.0          # 巷子全长（z 从 -110 到 +110）
 const LAMP_SPACING := 17.0
 const LAMP_X := 3.05
+const BARRIER_Z := 111.0         # 世界围挡 z（world_boundaries.gd 同值）：矮墙延伸/道路端围挡对齐
 
 # Blender 生成的写实树 GLB（0-3 阔叶 / 4-6 松树 / 7-9 老树）
 const TREE_GLBS := [
@@ -70,6 +72,7 @@ func build() -> void:
 	_build_puzzle_tree()
 	_build_scatter()
 	_build_left_grass()
+	_build_world_boundaries()
 	_build_moon()
 	var leaves: Node3D = LeafSystemScript.new()
 	add_child(leaves)
@@ -90,13 +93,18 @@ func _build_puzzle_tree() -> void:
 
 # ---------- 两侧连续矮砖墙：每块砖独立建模摆放（MultiMesh 合并渲染），错缝顺砌 ----------
 func _build_boundary_walls() -> void:
-	_build_brick_wall(-(ROAD_HALF + 1.1), -107.0, 107.0)  # 左侧：路肩外 1.1m
+	# z 延伸至 ±111：与道路两端围挡（WorldBoundaries RoadStart/RoadEndBarrier）端部重叠，
+	# 封死"绕过墙端钻入树林/田野"的入口（原 -107~107 两端各有 3~4m 缺口）。
+	_build_brick_wall(-(ROAD_HALF + 1.1), -BARRIER_Z, BARRIER_Z)  # 左侧：路肩外 1.1m
 	# 右侧：特殊户（红灯笼，z=-2.0）正对处开院门门洞（z∈[-3.5,-0.5]，宽 3.0m，正对房屋正门）
-	_build_brick_wall(ROAD_HALF + 1.1, -107.0, 107.0, [-3.5, -0.5])
+	_build_brick_wall(ROAD_HALF + 1.1, -BARRIER_Z, BARRIER_Z, [-3.5, -0.5])
 
 
-func _build_brick_wall(wx: float, z0: float, z1: float, gap: Array = []) -> void:
+func _build_brick_wall(wx: float, z0: float, z1: float, gap: Array = [], parent: Node3D = null) -> void:
 	# 缺口：gap=[gap_z0, gap_z1] 在墙中开一段门洞（碰撞/视觉均断开）
+	# parent：可选父节点（WorldBoundaries 复用本生成器时挂到围挡子树下）
+	if parent == null:
+		parent = self
 	var segs: Array = []
 	if gap.is_empty():
 		segs = [[z0, z1]]
@@ -117,7 +125,7 @@ func _build_brick_wall(wx: float, z0: float, z1: float, gap: Array = []) -> void
 		back_mesh.material = mortar_mat
 		back.mesh = back_mesh
 		back.position = Vector3(wx, 0.525, (seg[0] + seg[1]) * 0.5)
-		add_child(back)
+		parent.add_child(back)
 
 	# 砖材质：青砖旧化纹理，亮度足够；带按世界高度的湿润着色（雷暴时只湿下部）
 	var brick_mat := ShaderMaterial.new()
@@ -167,7 +175,7 @@ func _build_brick_wall(wx: float, z0: float, z1: float, gap: Array = []) -> void
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	mmi.material_override = brick_mat
-	add_child(mmi)
+	parent.add_child(mmi)
 
 	# 墙顶压顶石（整石条，微暗）
 	var cap_mat := StandardMaterial3D.new()
@@ -186,7 +194,7 @@ func _build_brick_wall(wx: float, z0: float, z1: float, gap: Array = []) -> void
 		cap.mesh = cm
 		cap.position = Vector3(wx + randf_range(-0.01, 0.01), 1.05, z + 1.6)
 		cap.rotation.y = randf_range(-0.01, 0.01)
-		add_child(cap)
+		parent.add_child(cap)
 		z += 3.2
 
 	# 连续碰撞体（有门洞缺口时分段，保证墙体全程无缺口、门洞处畅通）
@@ -198,7 +206,18 @@ func _build_brick_wall(wx: float, z0: float, z1: float, gap: Array = []) -> void
 		col.shape = shape
 		col.position = Vector3(wx, 0.6, (seg[0] + seg[1]) * 0.5)
 		sb.add_child(col)
-		add_child(sb)
+		parent.add_child(sb)
+
+
+# ---------- 世界边界围挡（WorldBoundaries）：封闭未搭建/不可游玩区域 ----------
+## 在 _build_left_grass 之后调用（房屋已生成）。围挡逻辑全部收在 world_boundaries.gd，
+## 不散落到雨/字幕/剧情脚本。
+func _build_world_boundaries() -> void:
+	var wb: Node3D = WorldBoundariesScript.new()
+	wb.name = "WorldBoundaries"
+	add_child(wb)
+	wb.build(self)
+	print("[World] 世界围挡已生成：%s" % wb.name)
 
 
 ## 红灯笼房屋院墙门：铰链在门洞南端 (GATE_X, 0, -3.5)，门板覆盖门洞 z∈[-3.5,-0.5]、
