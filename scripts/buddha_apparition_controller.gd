@@ -22,11 +22,11 @@ const AudioSynthScript := preload("res://scripts/audio_synth.gd")
 enum State { NOT_ARMED, ARMED, REVEALED }
 
 const BUDDHA_POS := Vector3(0.0, 0.0, -120.0)  # 前方道路尽头远处：道路 z=-110 终止后沿中轴继续延伸；玩家在道路区段 z 0~60 时距离 120~180m
-const BUDDHA_HEIGHT := 58.0                    # 正式模型总高约 58m（35~70m 试验区间）
+const BUDDHA_HEIGHT := 70.0                    # 正式模型总高 70m（35~70m 试验区间上限；原 58m 用户要求再放大）
 const SPAWN_TRIGGER_Z := 59.0                  # 玩家沿路走到第二个路灯（z≤59）才生成佛影（开局不加载 121MB 高模，防卡）
 const BUDDHA_GLB := "res://assets/buddha/naga_enthroned_buddha.glb"
-const BUDDHA_SCALE := 93.55                    # 原始 GLB 总高 0.62m → 58m
-const BUDDHA_GROUND_OFFSET := 14.03            # glTF 底部 y=-0.15（×93.55）→ 放大后贴地偏移
+const BUDDHA_SCALE := BUDDHA_HEIGHT / 0.62     # 原始 GLB 总高 0.62m → 70m（≈112.90）
+const BUDDHA_GROUND_OFFSET := 0.15 * BUDDHA_SCALE  # glTF 底部 y=-0.15（×scale）→ 放大后贴地偏移（≈16.94）
 const FADE_SECONDS := 5.0                      # 显影双闪结束后佛像慢速淡出时长
 const LOOK_DOT_THRESHOLD := 0.30               # 视线点积阈值（佛影就在玩家正前方，看路即触发）
 const FAILSAFE_SECONDS := 30.0                 # 玩家在道路区段内 30s 未朝前望 → 自动触发一次（保证可见）
