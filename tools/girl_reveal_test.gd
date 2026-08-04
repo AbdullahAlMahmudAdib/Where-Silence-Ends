@@ -38,8 +38,10 @@ func _initialize() -> void:
 	door = world.special_door as Node3D
 	area = world.special_door_interact_area as Node3D
 	var player: Node3D = main.player
-	# 探针音频（测试管道；正式资源由 @export 提供）
-	gr.final_girl_dialogue_stream = _make_probe(0.8)
+	# 探针音频（测试管道；正式资源由 @export 提供）——三句各自独立，逐句播放+字幕
+	gr.dialogue_line1_stream = _make_probe(0.8)
+	gr.dialogue_line2_stream = _make_probe(0.8)
+	gr.dialogue_line3_stream = _make_probe(0.8)
 	# 玩家到红灯笼户门口（院内，距交互区 1.2~2.0m）
 	player.global_position = door.global_position + Vector3(-1.8, 0.1, 0)
 	main.storm.set("state", 2)
@@ -185,11 +187,13 @@ func _initialize() -> void:
 	var gr2: Node = (load("res://scripts/girl_reveal_event.gd") as GDScript).new()
 	gr2.name = "GirlRevealTest2"
 	gr2.setup(main)
-	gr2.final_girl_dialogue_stream = null   # 显式清空资源，验证空资源安全跳过路径
+	gr2.dialogue_line1_stream = null   # 显式清空三句资源，验证空资源安全跳过路径
+	gr2.dialogue_line2_stream = null
+	gr2.dialogue_line3_stream = null
 	main.add_child(gr2)
 	gr2.dialogue_finished.connect(func() -> void: finished2 += 1)
 	area.interact()   # 敲门交互区已被 gr2 接管
-	# 后备等待 = 3×2.2s 台词 + 1.5s + 1.0s 句间停顿 = 9.1s；最长等 13s
+	# 后备等待 = (1.2+2.5+2.5) 台词 + 3×0.15 保留 + 1.5s + 1.0s 句间停顿 ≈ 9.15s；最长等 13s
 	t = 0.0
 	while t < 13.0:
 		if finished2 >= 1:
@@ -202,14 +206,16 @@ func _initialize() -> void:
 		quit(1)
 		return
 
-	# ---- 测试 H：默认正式音频资源已加载（最终台词 9.9s）----
+	# ---- 测试 H：默认正式音频资源已加载（三句独立；1.78s / 4.41s / 3.70s）----
 	var gr3: Node = (load("res://scripts/girl_reveal_event.gd") as GDScript).new()
 	gr3.name = "GirlRevealTest3"
 	gr3.setup(main)
 	main.add_child(gr3)
-	var dlen: float = gr3.final_girl_dialogue_stream.get_length()
-	print("GIRL H: 默认最终台词资源已加载（时长 %.2fs，应 ≈9.9s 三句含停顿）" % dlen)
-	if dlen < 8.0:
+	var dl1: float = gr3.dialogue_line1_stream.get_length()
+	var dl2: float = gr3.dialogue_line2_stream.get_length()
+	var dl3: float = gr3.dialogue_line3_stream.get_length()
+	print("GIRL H: 默认三句台词资源已加载（时长 %.2f / %.2f / %.2fs）" % [dl1, dl2, dl3])
+	if dl1 < 1.0 or dl2 < 3.0 or dl3 < 3.0:
 		print("GIRL FAIL H: 默认资源未加载或过短")
 		quit(1)
 		return

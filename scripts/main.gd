@@ -13,6 +13,7 @@ const BuddhaApparitionScript := preload("res://scripts/buddha_apparition_control
 const FatherWhisperEventScript := preload("res://scripts/father_whisper_event.gd")
 const VaseThrowEventScript := preload("res://scripts/vase_throw_controller.gd")
 const GirlRevealEventScript := preload("res://scripts/girl_reveal_event.gd")
+const SubtitleScene := preload("res://ui/subtitle_system.tscn")
 
 var player
 var world
@@ -21,6 +22,7 @@ var ambience
 var ui
 var storm
 var buddha
+var subtitle_system: Node    # 统一对白字幕系统（层 2：高于交互提示，低于淡黑/名单/暂停）
 var father_whisper: Node   # 佛影结束后的一次性左侧女孩童声事件
 var vase_throw: Node       # 女孩童声结束后的一次性左侧花瓶飞入碎裂事件
 var girl_reveal: Node      # 院门打开后的最终阶段：窗前女儿剪影 + 最终三句台词
@@ -68,6 +70,11 @@ func _ready() -> void:
 	buddha.name = "BuddhaApparition"
 	buddha.setup(self)
 	add_child(buddha)
+
+	# 统一对白字幕系统（screen space，层 2：高于交互提示层 1，低于淡黑/名单/暂停层 3）
+	subtitle_system = SubtitleScene.instantiate()
+	subtitle_system.name = "SubtitleSystem"
+	add_child(subtitle_system)
 
 	# 佛影结束后的一次性左侧女孩童声事件（监听 buddha_reveal_finished）
 	father_whisper = FatherWhisperEventScript.new()

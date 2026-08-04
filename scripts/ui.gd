@@ -10,6 +10,8 @@ var _started := false
 var _paused := false
 var _prompt_fade: Tween
 
+var _top_layer: CanvasLayer   # 顶层（layer=3）：结局淡黑/制作名单/暂停菜单——
+							  # 高于字幕层(2)；字幕层高于交互提示层(1)
 var _title: Control
 var _title_label: RichTextLabel
 var _toast: Label
@@ -37,6 +39,12 @@ func setup(m) -> void:
 # ---------- 构建 ----------
 func _build() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# 顶层 CanvasLayer（layer=3）：结局淡黑/制作名单/暂停菜单都挂到这里——
+	# 画在字幕层(2)之上，保证最终淡黑与制作名单盖住字幕、暂停菜单显示在字幕上方
+	_top_layer = CanvasLayer.new()
+	_top_layer.name = "TopLayer"
+	_top_layer.layer = 3
+	add_child(_top_layer)
 	_build_grain()
 	_build_letterbox()
 	_build_title()
@@ -202,7 +210,7 @@ func _build_ending() -> void:
 	_fade.color = Color(0.0, 0.0, 0.0, 0.0)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fade.visible = false
-	add_child(_fade)
+	_top_layer.add_child(_fade)
 
 	# 制作名单层（隐藏；仅 start_credits 显示；新局实例重建，不会残留）
 	_credits_box = Control.new()
@@ -210,7 +218,7 @@ func _build_ending() -> void:
 	_credits_box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_credits_box.visible = false
 	_credits_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_credits_box)
+	_top_layer.add_child(_credits_box)
 
 	var bg := ColorRect.new()
 	bg.color = Color(0.0, 0.0, 0.0, 1.0)
@@ -275,6 +283,9 @@ func start_credits() -> void:
 	if credits_started:
 		return
 	credits_started = true
+	# 制作名单期间字幕必须保持隐藏：防御性清空（正常流程里字幕早已隐藏）
+	if main != null and main.get("subtitle_system") != null:
+		main.get("subtitle_system").clear_subtitle_immediately()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_credit_labels.clear()
 	var credits: VBoxContainer = _credits_vbox
@@ -360,7 +371,7 @@ func _build_pause() -> void:
 	_pause_panel = Control.new()
 	_pause_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pause_panel.visible = false
-	add_child(_pause_panel)
+	_top_layer.add_child(_pause_panel)   # 顶层：暂停菜单显示在字幕上方
 
 	var dim := ColorRect.new()
 	dim.color = Color(0.0, 0.0, 0.0, 0.62)
@@ -520,6 +531,9 @@ func _start_game() -> void:
 	if _started:
 		return
 	_started = true
+	# 新游戏启动：防御性清空字幕（正常流程里字幕系统此刻本来就隐藏）
+	if main != null and main.get("subtitle_system") != null:
+		main.get("subtitle_system").clear_subtitle_immediately()
 	var tw := create_tween()
 	tw.tween_property(_title, "modulate:a", 0.0, 0.7).set_trans(Tween.TRANS_SINE)
 	tw.tween_callback(func():

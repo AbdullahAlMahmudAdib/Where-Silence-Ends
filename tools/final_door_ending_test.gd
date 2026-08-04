@@ -42,7 +42,9 @@ func _initialize() -> void:
 	door = world.special_door as Node3D
 	area = world.special_door_interact_area as Node3D
 	player = main.player as Node3D
-	gr.final_girl_dialogue_stream = _make_probe(0.8)
+	gr.dialogue_line1_stream = _make_probe(0.8)
+	gr.dialogue_line2_stream = _make_probe(0.8)
+	gr.dialogue_line3_stream = _make_probe(0.8)
 	ui._start_game()          # 进入游戏（input_enabled=true）
 	await create_timer(0.5, true).timeout
 

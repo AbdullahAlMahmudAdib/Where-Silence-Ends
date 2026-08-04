@@ -32,7 +32,9 @@ func _initialize() -> void:
 	var area: Node3D = world.special_door_interact_area as Node3D
 	main.vase_throw.set("courtyard_gate_opened", true)
 	main.vase_throw.courtyard_gate_opened_signal.emit()
-	gr.final_girl_dialogue_stream = _make_probe(0.8)
+	gr.dialogue_line1_stream = _make_probe(0.8)
+	gr.dialogue_line2_stream = _make_probe(0.8)
+	gr.dialogue_line3_stream = _make_probe(0.8)
 	# 直接进入风暴活跃态：雨势拉满（与真实 T=2.15s 后一致）
 	storm.set("state", 2)
 	storm.set("_rain_level", 1.0)

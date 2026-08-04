@@ -23,7 +23,9 @@ func _initialize() -> void:
 	w.format = AudioStreamWAV.FORMAT_16_BITS
 	w.mix_rate = 22050
 	w.data = data
-	gr.final_girl_dialogue_stream = w
+	gr.dialogue_line1_stream = w
+	gr.dialogue_line2_stream = w
+	gr.dialogue_line3_stream = w
 	main.vase_throw.set("courtyard_gate_opened", true)
 	main.vase_throw.courtyard_gate_opened_signal.emit()
 	player.global_position = door.global_position + Vector3(-1.8, 0.1, 0)

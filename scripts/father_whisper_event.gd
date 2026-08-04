@@ -6,7 +6,10 @@ extends Node
 ## - 声音来自世界空间（触发瞬间计算一次固定位置），不跟随玩家、不做立体声左声道；
 ## - 一局一次：daughter_whisper_triggered 置位后不再触发（重复进入/望向佛像/暂停恢复均不重复）；
 ## - 最终女孩童声资源由 @export daughter_whisper_stream 提供；未配置时安全跳过并警告，
-##   不以任何合成音冒充。
+##   不以任何合成音冒充；
+## - 字幕：语音开始时在屏幕下方显示"爸爸……"（不标注方向/角色名，不跟随声源），
+##   语音真实播放完成后保留 0.15s 再淡出；whisper_finished 仍在音频结束瞬间发出
+##   （花瓶投掷时序不变）；资源缺失时按后备时长 1.2s 显示字幕再继续事件链。
 signal whisper_played   # 验证用：女孩童声实际开始播放时发出
 signal whisper_finished # 女孩童声播放完成（或资源缺失跳过）时发出——供后续花瓶投掷事件监听
 
@@ -19,10 +22,14 @@ const WHISPER_DELAY_MAX := 1.2    # 延迟上限
 const LEFT_DISTANCE := 6.0        # 玩家左侧 5~7m
 const BACK_DISTANCE := 1.0        # 略微偏后 0.5~1.5m
 const VOICE_HEIGHT := 1.3         # 声源高度 1.2~1.4m（像从矮砖墙/树丛后传来）
+const SUBTITLE_TEXT := "爸爸……"
+const SUBTITLE_HOLD := 0.15       # 语音结束后字幕保留时长（规范 0.1~0.25s）
+const NO_STREAM_FALLBACK := 1.2   # 资源缺失时"爸爸……"的后备时长（规范约 1.2s）
 
 var main: Node
 var _player: Node3D
 var _storm: Node
+var _subtitle: Node               # 统一字幕系统（main.subtitle_system）
 var _whisper_player: AudioStreamPlayer3D
 var daughter_whisper_triggered := false   # 一局一次防重复
 
@@ -31,6 +38,7 @@ func setup(m: Node) -> void:
 	main = m
 	_player = m.get("player") as Node3D
 	_storm = m.get("storm")
+	_subtitle = m.get("subtitle_system")
 	var buddha: Node = m.get("buddha")
 	buddha.buddha_reveal_finished.connect(_on_reveal_finished)
 	# 未显式配置时使用内置生成音频（可被 @export 覆盖）
@@ -52,7 +60,10 @@ func _on_reveal_finished() -> void:
 func _play_whisper() -> void:
 	await get_tree().create_timer(randf_range(WHISPER_DELAY_MIN, WHISPER_DELAY_MAX)).timeout
 	if daughter_whisper_stream == null:
-		push_warning("[FatherWhisper] 未配置女孩童声音频资源 daughter_whisper_stream，已安全跳过播放（事件已触发一次）")
+		push_warning("[FatherWhisper] 未配置女孩童声音频资源 daughter_whisper_stream：按后备时长 %.1fs 显示字幕，不卡死事件链" % NO_STREAM_FALLBACK)
+		_show_subtitle()
+		await get_tree().create_timer(NO_STREAM_FALLBACK).timeout
+		_hide_subtitle()
 		whisper_finished.emit()   # 无资源也继续事件链（花瓶投掷不依赖音频存在）
 		return
 
@@ -81,6 +92,8 @@ func _play_whisper() -> void:
 		add_child(_whisper_player)
 	_whisper_player.stream = daughter_whisper_stream
 	_whisper_player.global_position = target
+	# 字幕与语音同步：先显示字幕（屏幕下方固定，不跟随三维声源）再播放
+	_show_subtitle()
 	_whisper_player.play()
 	whisper_played.emit()
 	print("[FatherWhisper] 女孩童声播放：位置=%s（左 %.0fm、后 %.1fm、高 %.1fm）" % [target, LEFT_DISTANCE, BACK_DISTANCE, VOICE_HEIGHT])
@@ -89,5 +102,19 @@ func _play_whisper() -> void:
 		_whisper_player.finished.connect(_on_whisper_finished_impl)
 
 
+## 音频真实播放完成：whisper_finished 立即发出（花瓶投掷时序不变），
+## 字幕保留约 0.15s 后淡出（不标注"左侧"、不显示方向箭头）。
 func _on_whisper_finished_impl() -> void:
 	whisper_finished.emit()
+	await get_tree().create_timer(SUBTITLE_HOLD).timeout
+	_hide_subtitle()
+
+
+func _show_subtitle() -> void:
+	if _subtitle != null and _subtitle.has_method("show_subtitle"):
+		_subtitle.show_subtitle(SUBTITLE_TEXT)
+
+
+func _hide_subtitle() -> void:
+	if _subtitle != null and _subtitle.has_method("hide_subtitle"):
+		_subtitle.hide_subtitle()

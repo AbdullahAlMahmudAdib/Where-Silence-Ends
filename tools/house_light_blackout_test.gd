@@ -109,7 +109,9 @@ func _initialize() -> void:
 		return
 
 	# ---- 测试 D：敲门 → 仅红灯笼户亮起（其他房屋保持黑暗）----
-	main.girl_reveal.final_girl_dialogue_stream = _make_probe(0.8)
+	main.girl_reveal.dialogue_line1_stream = _make_probe(0.8)
+	main.girl_reveal.dialogue_line2_stream = _make_probe(0.8)
+	main.girl_reveal.dialogue_line3_stream = _make_probe(0.8)
 	area.interact()   # 敲门
 	# 灯光在敲门声结束后约 0.8~1.2s 亮起：等待 house_lit（最长 3s）再断言
 	var t2 := 0.0

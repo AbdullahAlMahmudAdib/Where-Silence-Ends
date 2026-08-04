@@ -2,7 +2,7 @@ class_name GirlRevealEvent
 extends Node3D
 ## 最终阶段：走到红灯笼户门口 → 提示 [E] 敲门（HouseDoorInteractArea）→
 ## 三次敲门声 → 约 0.8~1.2s → 房屋灯光亮起 → 女儿出现在窗前（GirlSilhouette），
-## 播放最终三句台词（final_girl_dialogue_stream，同一名女孩的声音）：
+## 播放最终三句台词（dialogue_line1/2/3_stream，同一名女孩的声音，逐句播放+字幕）：
 ## "爸爸……" / "那些花，开得可红了。" / "你不是一直想见我吗？"
 ##
 ## - 一局一次：knock() 置位后不再触发（重复敲门/暂停恢复均不重复）；
@@ -14,10 +14,13 @@ extends Node3D
 ##   门口闪灯停止闪烁 + 红灯笼复明（world.light_lantern_house）；
 ## - 剪影：程序生成的女孩剪影贴图（儿童身高体态 + 及肩发轮廓），无清晰面孔、
 ##   不发光、不挥手、不靠近玻璃、台词期间基本静止；
-## - 台词为一条完整合成音频（final_girl_dialogue.ogg 约 9.9s，三句连读、
-##   句间停顿内嵌）：播放 → await AudioStreamPlayer3D.finished（真实播放完成
-##   信号）→ final_dialogue_finished=true → 停顿约 0.8s → 结局。
-##   资源缺失时输出明确警告并按配置后备时长等待，不提前结束、不卡死结局；
+## - 台词为三句独立音频（final_girl_line1/2/3.ogg，由原拼接音频按静音中点
+##   切片而来，语音内容零改动；每段自带句首静音/句末淡出，接续播放即保持
+##   原句间停顿时序）：每句流程=显示字幕 → 播放 → await AudioStreamPlayer3D.finished
+##   （真实播放完成信号）→ 字幕保留约 0.15s → 淡出 → 下一句。
+##   三句全部结束后 final_dialogue_finished=true → 停顿约 0.8s → 结局。
+##   某句资源缺失时输出明确警告，显示字幕并按该句配置后备时长等待
+##   （1.2 / 2.5 / 2.5s，句间停顿 1.5 / 1.0s），不提前结束、不卡死结局；
 ## - 真门是 GLB 单网格内建的闭合木门（wood surface 的门板，与窗框同面），
 ##   不是独立网格（情况 B）——无法单独旋转，开门动画需先在 Blender 中把
 ##   门板拆成独立对象。本轮无开门动画：最后一句台词真实播放完
@@ -31,9 +34,13 @@ const AudioSynthScript := preload("res://scripts/audio_synth.gd")
 const WindowGlowScript := preload("res://scripts/window_glow.gd")
 const LightFlickerScript := preload("res://scripts/light_flicker.gd")
 
-## 最终三句台词资源（约 9.9s；默认使用内置生成音频，可在编辑器拖入替换）
-@export var final_girl_dialogue_stream: AudioStream
-const DEFAULT_DIALOGUE := "res://assets/sounds/final_girl_dialogue.ogg"
+## 最终三句台词资源（每句独立，逐句播放+字幕；默认使用内置生成音频，可在编辑器拖入替换）
+@export var dialogue_line1_stream: AudioStream
+@export var dialogue_line2_stream: AudioStream
+@export var dialogue_line3_stream: AudioStream
+const DEFAULT_LINE1 := "res://assets/sounds/final_girl_line1.ogg"
+const DEFAULT_LINE2 := "res://assets/sounds/final_girl_line2.ogg"
+const DEFAULT_LINE3 := "res://assets/sounds/final_girl_line3.ogg"
 
 const KNOCK_LIGHT_DELAY_MIN := 0.8  # 敲门声结束到灯光亮起的延迟下限（规范 0.8~1.2s）
 const KNOCK_LIGHT_DELAY_MAX := 1.2  # 上限
@@ -42,9 +49,14 @@ const REVEAL_DELAY_MAX := 1.0      # 上限
 const FADE_IN_DURATION := 0.6      # 剪影淡入时长
 const DIALOGUE_START_DELAY := 0.5  # 剪影淡入完成后到开口的间隔
 const POST_DIALOGUE_DELAY := 0.8   # 台词真实播放完成到自动开门的停顿（规范约 0.8s）
-const FALLBACK_LINE_SECS := 2.2    # 语音资源缺失时每句的后备时长（明确配置，非猜测）
+## 三句字幕文本（严格：不改词、不合并、不带引号/角色名前缀）
+const DIALOGUE_TEXTS := ["爸爸……", "那些花，开得可红了。", "你不是一直想见我吗？"]
+## 某句语音资源缺失时的后备时长（明确配置，非猜测）：
+## "爸爸……"约 1.2s；后两句各约 2.5s（规范 2.3~3.0 内）
+const LINE_FALLBACK_SECS := [1.2, 2.5, 2.5]
 const FALLBACK_GAP_1 := 1.5        # 后备句间停顿①（规范区间 1.2~1.8 中值）
 const FALLBACK_GAP_2 := 1.0        # 后备句间停顿②（规范区间 0.8~1.2 中值）
+const SUBTITLE_HOLD := 0.15        # 语音结束后字幕保留时长（规范 0.1~0.25s）
 const LIGHT_ON_ENERGY := 1.7       # 敲门后窗户锁定亮度（平时 0.85~1.4 呼吸/闪烁）
 const QUAD_SIZE := Vector2(0.7, 1.1)   # 剪影面片尺寸（头+肩+上身，下身被窗台遮挡）
 const WINDOW_FRAME_BOTTOM := 0.95  # 窗户下沿（GLB wood surface 实测：玻璃 1.15~2.45，窗台梁 0.95~1.15）
@@ -65,6 +77,7 @@ var _interact_area: Node3D
 var _silhouette: Node3D
 var _dialogue_player: AudioStreamPlayer3D
 var _knock_player: AudioStreamPlayer3D
+var _subtitle: Node               # 统一字幕系统（main.subtitle_system）
 
 ## 最终阶段状态（实例字段，新局自动重置；无全局状态文件）
 var girl_reveal_triggered := false  # 兼容旧字段（== door_knocked）
@@ -79,8 +92,14 @@ func setup(m: Node) -> void:
 	main = m
 	_controller = m.get("vase_throw")
 	_player = m.get("player") as Node3D
-	if final_girl_dialogue_stream == null:
-		final_girl_dialogue_stream = load(DEFAULT_DIALOGUE)
+	_subtitle = m.get("subtitle_system")
+	# 未显式配置时使用内置生成音频（可被 @export 覆盖；缺某句则走该句后备）
+	if dialogue_line1_stream == null:
+		dialogue_line1_stream = load(DEFAULT_LINE1)
+	if dialogue_line2_stream == null:
+		dialogue_line2_stream = load(DEFAULT_LINE2)
+	if dialogue_line3_stream == null:
+		dialogue_line3_stream = load(DEFAULT_LINE3)
 	var world: Node = m.get("world")
 	if world != null:
 		_window = world.get("special_window")
@@ -246,18 +265,40 @@ func _build_silhouette() -> void:
 
 
 ## 播放最终台词（世界空间，声源固定在窗前；音量显著大于环境——雨夜高潮句）。
-## 台词为一条完整合成音频（final_girl_dialogue.ogg，三句连读、句间停顿内嵌）：
-## 播放 → await AudioStreamPlayer3D.finished（真实播放完成信号）→ 置
-## final_dialogue_finished → 停顿约 0.8s → 自动开门。绝不使用估算时长。
-## 资源缺失时输出明确警告，按配置的后备时长（三句各 FALLBACK_LINE_SECS + 句间
-## 停顿）等待结束后再走同一完成链——不得因此提前开门。
+## 三句各自：显示字幕 → 播放 → await AudioStreamPlayer3D.finished（真实播放完成
+## 信号）→ 字幕保留约 0.15s → 淡出 → 下一句。句间停顿由每段音频自带的
+## 句首静音（原拼接音频内嵌停顿切片保留）自然提供，不再另起 Timer 估算。
+## 三句全部结束后置 final_dialogue_finished → 停顿约 0.8s → 自动开门。
+## 某句资源缺失时输出明确警告，显示字幕并按该句配置后备时长等待——不提前跳过、
+## 不卡死结局。
 func _play_dialogue() -> void:
-	if final_girl_dialogue_stream == null:
-		var fallback := FALLBACK_LINE_SECS * 3.0 + FALLBACK_GAP_1 + FALLBACK_GAP_2
-		push_warning("[GirlReveal] 最终台词资源缺失（final_girl_dialogue_stream 为空），按配置后备时长 %.1fs 等待（三句各 %.1fs + 句间停顿 %.1f/%.1f）" % [fallback, FALLBACK_LINE_SECS, FALLBACK_GAP_1, FALLBACK_GAP_2])
-		await get_tree().create_timer(fallback).timeout
-		_finish_dialogue()
-		return
+	var streams := [dialogue_line1_stream, dialogue_line2_stream, dialogue_line3_stream]
+	for i in DIALOGUE_TEXTS.size():
+		var text: String = DIALOGUE_TEXTS[i]
+		var stream: AudioStream = streams[i]
+		if stream == null:
+			# 资源缺失：字幕 + 明确后备时长 + 警告（不得立即跳过字幕和台词阶段）
+			push_warning("[GirlReveal] 第 %d 句台词资源缺失，按配置后备时长 %.1fs 等待" % [i + 1, LINE_FALLBACK_SECS[i]])
+			_show_subtitle(text)
+			await get_tree().create_timer(LINE_FALLBACK_SECS[i]).timeout
+			await get_tree().create_timer(SUBTITLE_HOLD).timeout
+			_hide_subtitle()
+			if i == 0:
+				await get_tree().create_timer(FALLBACK_GAP_1).timeout
+			elif i == 1:
+				await get_tree().create_timer(FALLBACK_GAP_2).timeout
+			continue
+		_show_subtitle(text)
+		_play_line(stream, i + 1)
+		await _dialogue_player.finished
+		# 语音真实播放完成 → 字幕保留约 0.15s → 淡出（再进入下一句/结局链）
+		await get_tree().create_timer(SUBTITLE_HOLD).timeout
+		_hide_subtitle()
+	_finish_dialogue()
+
+
+## 播放单句（复用同一播放器；声源固定在窗前，不跟随玩家）
+func _play_line(stream: AudioStream, line_no: int) -> void:
 	if _dialogue_player == null:
 		_dialogue_player = AudioStreamPlayer3D.new()
 		_dialogue_player.name = "GirlVoicePlayer"
@@ -268,21 +309,23 @@ func _play_dialogue() -> void:
 		_dialogue_player.bus = "Effects"          # 轻混响（室内传声感）
 		_dialogue_player.volume_db = 8.0          # 台词显著可闻（雨夜高潮，不能太小）
 		add_child(_dialogue_player)
-	_dialogue_player.stream = final_girl_dialogue_stream
+	_dialogue_player.stream = stream
 	if _window != null:
 		_dialogue_player.global_position = _window.global_position + Vector3(0, 0.15, 0)
 	elif main != null and main.get("player") != null:
 		_dialogue_player.global_position = (main.get("player") as Node3D).global_position
 	_dialogue_player.play()
-	print("[GirlReveal] 最终台词播放：位置=%s 时长=%.2fs" % [_dialogue_player.global_position, final_girl_dialogue_stream.get_length()])
-	# 播放完成时发出（连接一次；重放不重复连接）
-	if not _dialogue_player.finished.is_connected(_on_dialogue_finished):
-		_dialogue_player.finished.connect(_on_dialogue_finished)
+	print("[GirlReveal] 第 %d 句播放：位置=%s 时长=%.2fs" % [line_no, _dialogue_player.global_position, stream.get_length()])
 
 
-## 台词真实播放完成信号（AudioStreamPlayer3D.finished）：走统一完成链
-func _on_dialogue_finished() -> void:
-	_finish_dialogue()
+func _show_subtitle(text: String) -> void:
+	if _subtitle != null and _subtitle.has_method("show_subtitle"):
+		_subtitle.show_subtitle(text)
+
+
+func _hide_subtitle() -> void:
+	if _subtitle != null and _subtitle.has_method("hide_subtitle"):
+		_subtitle.hide_subtitle()
 
 
 ## 台词完成统一链：置 final_dialogue_finished（绝不提前）→ 停顿约 0.8s →
