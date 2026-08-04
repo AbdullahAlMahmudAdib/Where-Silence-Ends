@@ -32,6 +32,16 @@ func blackout() -> void:
 	_blackout_t = 2.5
 
 
+## 复活：断电熄灭的灯重新亮起（红灯笼户门口闪灯用；路灯永不复活）
+func revive() -> void:
+	_off = false
+	_blackout = false
+	_blackout_t = 0.0
+	_set_energy(_base_energy)
+	if pool_node != null:
+		pool_node.visible = true
+
+
 func _process(delta: float) -> void:
 	_t += delta
 	_boost = maxf(0.0, _boost - delta)

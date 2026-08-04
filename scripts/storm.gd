@@ -290,8 +290,12 @@ func _process(delta: float) -> void:
 		_lantern.rotation.z = sin(_sway_phase) * 0.05 * (0.4 + g)
 		_lantern.rotation.x = sin(_sway_phase * 0.73) * 0.03 * (0.4 + g)
 
-	# 木门在一次强阵风中微微吹开
-	if not _door_nudged and _door != null and _t > 6.0:
+	# 木门在一次强阵风中微微吹开（敲门剧情开始后不再碰门——最终演出期间
+	# 门必须保持完全关闭，直到台词真实播放完成才自动打开；GirlRevealEvent
+	# 侧亦把 nudged 置 true 双保险）
+	var gr_node: Node = main.get("girl_reveal") if main != null else null
+	var ending_knocked: bool = gr_node != null and bool(gr_node.get("door_knocked"))
+	if not _door_nudged and _door != null and _t > 6.0 and not ending_knocked:
 		if g > 0.72 or _t > 45.0:   # 强阵风触发，长时间没风则兜底
 			_door.nudge_open()
 			_door_nudged = true

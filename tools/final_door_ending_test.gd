@@ -111,16 +111,77 @@ func _initialize() -> void:
 		return
 	print("TEST B: PASS")
 
-	# ============ 测试 C：最终开门 ============
+	# ============ 测试 C：最终开门（严格时序） ============
+	# C0 敲门后 nudge 锁死：模拟雷暴阵风再吹，门不得动（保持 0°）
+	var nudge_deg: float = pivot.rotation_degrees.y
+	door.nudge_open()
+	await create_timer(0.6, true).timeout
+	print("TEST C0: 敲门后强风再吹门轴=%.1f°（应 0，nudge 已锁死）" % pivot.rotation_degrees.y)
+	if absf(pivot.rotation_degrees.y - nudge_deg) > 0.01:
+		print("TEST FAIL C0: 敲门后门仍可被阵风吹开")
+		quit(1)
+		return
+	# C1 剪影出现时门仍关（剪影挂在 special_house 下，全树递归查找）
+	t = 0.0
+	while t < 6.0:
+		if main.find_child("GirlSilhouette", true, false) != null:
+			break
+		await create_timer(0.05, true).timeout
+		t += 0.05
+	print("TEST C1: 剪影出现时门轴=%.1f°（应 0）" % pivot.rotation_degrees.y)
+	if absf(pivot.rotation_degrees.y) > 0.01:
+		print("TEST FAIL C1: 剪影出现前门已被打开")
+		quit(1)
+		return
+	# C2 台词播放中门仍关（声源挂 GirlRevealEvent 下，全树递归查找）
+	t = 0.0
+	while t < 4.0:
+		var vp: AudioStreamPlayer3D = main.find_child("GirlVoicePlayer", true, false) as AudioStreamPlayer3D
+		if vp != null and vp.playing:
+			break
+		await create_timer(0.05, true).timeout
+		t += 0.05
+	print("TEST C2: 台词播放中门轴=%.1f°（应 0）" % pivot.rotation_degrees.y)
+	if absf(pivot.rotation_degrees.y) > 0.01:
+		print("TEST FAIL C2: 台词播放期间门已被打开")
+		quit(1)
+		return
+	# C2b 暂停恢复不跳过台词直接开门：台词播放中暂停 0.3s → 恢复 → 门仍关
+	paused = true
+	await create_timer(0.3, true).timeout
+	paused = false
+	await create_timer(0.2, true).timeout
+	print("TEST C2b: 暂停恢复后门轴=%.1f°（应 0，未跳过台词）" % pivot.rotation_degrees.y)
+	if absf(pivot.rotation_degrees.y) > 0.01:
+		print("TEST FAIL C2b: 暂停恢复后门已开（跳过台词）")
+		quit(1)
+		return
+	# C3 台词真实播放完成 → final_dialogue_finished=true 瞬间门仍关（再等约 0.8s 才开）
 	t = 0.0
 	while t < 8.0:
-		if bool(door.get("house_door_opened")):
+		if bool(gr.final_dialogue_finished):
 			break
-		await create_timer(0.1, true).timeout
-		t += 0.1
-	print("TEST C: final_dialogue_finished=%s house_door_opened=%s" % [str(gr.final_dialogue_finished), str(door.get("house_door_opened"))])
-	if not bool(gr.final_dialogue_finished) or not bool(door.get("house_door_opened")):
-		print("TEST FAIL C: 台词结束后门未自动打开")
+		await create_timer(0.05, true).timeout
+		t += 0.05
+	print("TEST C3: final_dialogue_finished=%s 时门轴=%.1f°（应 true/0）" % [str(gr.final_dialogue_finished), pivot.rotation_degrees.y])
+	if not bool(gr.final_dialogue_finished) or absf(pivot.rotation_degrees.y) > 0.01:
+		print("TEST FAIL C3: 台词结束后门未等 0.8s 就打开")
+		quit(1)
+		return
+	# C4 停顿约 0.8s 后门才开始自动打开
+	var fin_ms: int = Time.get_ticks_msec()
+	t = 0.0
+	var open_ms: int = -1
+	while t < 4.0:
+		if absf(pivot.rotation_degrees.y) > 0.5:
+			open_ms = Time.get_ticks_msec()
+			break
+		await create_timer(0.05, true).timeout
+		t += 0.05
+	var open_delay := (open_ms - fin_ms) / 1000.0 if open_ms > 0 else -1.0
+	print("TEST C4: 台词结束后 %.2fs 门开始打开（应 ≥0.6）" % open_delay)
+	if open_delay < 0.6:
+		print("TEST FAIL C4: 台词结束后未等待约 0.8s 就开门")
 		quit(1)
 		return
 	# 等待开门动画完成（2.5s）

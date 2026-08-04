@@ -12,13 +12,15 @@ extends StaticBody3D
 const AudioSynthScript := preload("res://scripts/audio_synth.gd")
 
 var open := false               # 兼容旧字段（不再被玩家交互改动；测试断言仍为 false）
-var nudged := false             # 已被阵风吹开过一个小缝（雷暴事件）
+var nudged := false             # 已被阵风吹开过一个小缝（雷暴事件）；敲门剧情开始后由
+                                # GirlRevealEvent 置 true 锁死（nudge_open 首行保护）
 var house_door_opened := false  # 最终自动开门已完成（一局一次）
 var _pivot: Node3D
 var _interior_light: OmniLight3D
 var _creak: AudioStreamPlayer3D
 var _glow_plane: MeshInstance3D
 var _animating := false
+var _nudge_tween: Tween          # 阵风微开动画（close_nudged_gap 合门时中断）
 
 
 ## 构建门（由 world_gen 调用）
@@ -102,7 +104,19 @@ func build_door() -> void:
 	_pivot.add_child(panel_col)
 
 
-## 雷暴中一阵强风把门吹开一个小缝（不打断玩家交互；nudged 只触发一次）
+## 断电/复明联动：门缝暖光开关（红灯笼户整体灯光的一部分）。
+## on=true 恢复常态亮度 1.6；on=false 全灭（emission 归零）。
+func set_interior_glow(on: bool) -> void:
+	if _glow_plane == null:
+		return
+	var m := _glow_plane.material_override as StandardMaterial3D
+	if m != null:
+		m.emission_energy_multiplier = 1.6 if on else 0.0
+
+
+## 雷暴中一阵强风把门吹开一个小缝（不打断玩家交互；nudged 只触发一次）。
+## 敲门剧情开始后不再生效：GirlRevealEvent 会把 nudged 置 true 锁死，
+## storm 侧也检查 door_knocked 不再调用。
 func nudge_open() -> void:
 	if nudged or _animating:
 		return
@@ -111,8 +125,20 @@ func nudge_open() -> void:
 		_creak.stream = AudioSynthScript.door_creak_open()
 		_creak.volume_db = -16.0
 		_creak.play()
+	_nudge_tween = create_tween()
+	_nudge_tween.tween_property(_pivot, "rotation:y", deg_to_rad(16.0), 1.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+## 敲门剧情开始：若门曾被阵风吹开小缝（nudge 16°），合回 0°——
+## 最终演出期间门必须完全关闭，直到台词真实播放完成才自动打开。
+## 若吹开动画尚在进行则中断它，从当前角度平滑合回。
+func close_nudged_gap() -> void:
+	if not nudged:
+		return
+	if _nudge_tween != null and _nudge_tween.is_valid():
+		_nudge_tween.kill()
 	var tw := create_tween()
-	tw.tween_property(_pivot, "rotation:y", deg_to_rad(16.0), 1.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_pivot, "rotation:y", 0.0, 0.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 ## 最终自动开门：仅由剧情控制器（GirlRevealEvent）在 final_dialogue_finished == true

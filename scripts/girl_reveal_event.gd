@@ -1,8 +1,8 @@
 class_name GirlRevealEvent
 extends Node3D
 ## 最终阶段：走到红灯笼户门口 → 提示 [E] 敲门（HouseDoorInteractArea）→
-## 房屋灯光亮起 → 女儿出现在窗前（GirlSilhouette），播放最终三句台词
-## （final_girl_dialogue_stream，同一名女孩的声音）：
+## 三次敲门声 → 约 0.8~1.2s → 房屋灯光亮起 → 女儿出现在窗前（GirlSilhouette），
+## 播放最终三句台词（final_girl_dialogue_stream，同一名女孩的声音）：
 ## "爸爸……" / "那些花，开得可红了。" / "你不是一直想见我吗？"
 ##
 ## - 一局一次：knock() 置位后不再触发（重复敲门/暂停恢复均不重复）；
@@ -12,9 +12,13 @@ extends Node3D
 ## - 灯光亮起：红灯笼户所有窗户锁定为稳定亮光 + 门口闪灯停止闪烁；
 ## - 剪影：程序生成的女孩剪影贴图（儿童身高体态 + 及肩发轮廓），无清晰面孔、
 ##   不发光、不挥手、不靠近玻璃、台词期间基本静止；
-## - 台词资源由 @export final_girl_dialogue_stream 提供；未配置时安全跳过并警告，
-##   不以任何合成音冒充；
-## - 最后一句台词播放完（final_dialogue_finished）→ 整扇门自动打开
+## - 台词为一条完整合成音频（final_girl_dialogue.ogg 约 9.9s，三句连读、
+##   句间停顿内嵌）：播放 → await AudioStreamPlayer3D.finished（真实播放完成
+##   信号）→ final_dialogue_finished=true → 停顿约 0.8s → 自动开门。
+##   资源缺失时输出明确警告并按配置后备时长等待，不提前开门、不卡死结局；
+## - 台词完成前房门保持完全关闭：E 无法开门（门不属于 interactable 组），
+##   雷暴阵风在敲门后也被锁死（nudge 互斥，门缝合回 0°）；
+## - 最后一句台词真实播放完（final_dialogue_finished）→ 整扇门自动打开
 ##   （_open_house_door_automatically → HouseDoorRoot.open_house_door_automatically，
 ##   35°/2.5s，门板+门板碰撞作为一个整体）→ 淡黑 + 环境音淡出 → 制作名单。
 signal girl_revealed      # 女儿剪影显现时发出（仅一次）
@@ -29,10 +33,16 @@ const LightFlickerScript := preload("res://scripts/light_flicker.gd")
 @export var final_girl_dialogue_stream: AudioStream
 const DEFAULT_DIALOGUE := "res://assets/sounds/final_girl_dialogue.ogg"
 
+const KNOCK_LIGHT_DELAY_MIN := 0.8  # 敲门声结束到灯光亮起的延迟下限（规范 0.8~1.2s）
+const KNOCK_LIGHT_DELAY_MAX := 1.2  # 上限
 const REVEAL_DELAY_MIN := 0.7      # 灯光亮起到剪影出现的延迟下限
 const REVEAL_DELAY_MAX := 1.0      # 上限
 const FADE_IN_DURATION := 0.6      # 剪影淡入时长
 const DIALOGUE_START_DELAY := 0.5  # 剪影淡入完成后到开口的间隔
+const POST_DIALOGUE_DELAY := 0.8   # 台词真实播放完成到自动开门的停顿（规范约 0.8s）
+const FALLBACK_LINE_SECS := 2.2    # 语音资源缺失时每句的后备时长（明确配置，非猜测）
+const FALLBACK_GAP_1 := 1.5        # 后备句间停顿①（规范区间 1.2~1.8 中值）
+const FALLBACK_GAP_2 := 1.0        # 后备句间停顿②（规范区间 0.8~1.2 中值）
 const LIGHT_ON_ENERGY := 1.7       # 敲门后窗户锁定亮度（平时 0.85~1.4 呼吸/闪烁）
 const QUAD_SIZE := Vector2(0.7, 1.1)   # 剪影面片尺寸（头+肩+上身，下身被窗台遮挡）
 
@@ -56,7 +66,9 @@ var _knock_player: AudioStreamPlayer3D
 var girl_reveal_triggered := false  # 兼容旧字段（== door_knocked）
 var door_knocked := false           # 已敲门（一局一次防重复）
 var ending_started := false         # 敲门后进入最终阶段
-var final_dialogue_finished := false  # 最后一句台词播放完成
+var house_lit := false              # 房屋灯光已亮起（敲门声结束后约 0.8~1.2s）
+var girl_revealed_state := false    # 剪影已显现（signal girl_revealed 占名，状态见此处）
+var final_dialogue_finished := false  # 最后一句台词播放完成（或缺失资源后备等待结束）
 var house_door_opened := false      # 整扇门已自动打开（一局一次）
 
 
@@ -78,9 +90,13 @@ func setup(m: Node) -> void:
 		_controller.courtyard_gate_opened_signal.connect(_on_gate_opened_rearm)
 
 
-## 院门完全打开 → 补挂敲门交互区（幂等）
+## 院门完全打开 → 补挂敲门交互区（幂等）+ 红灯笼户灯光复明（断电联动）
 func _on_gate_opened_rearm() -> void:
 	_arm_interact_area()
+	if main != null and main.get("world") != null:
+		var world: Node = main.get("world")
+		if world.has_method("restore_special_house_lights"):
+			world.restore_special_house_lights()
 
 
 ## 敲门交互区挂上事件回调（幂等；交互区已由建房时创建）
@@ -117,19 +133,38 @@ func get_door_prompt() -> String:
 	return "[E] 敲门"
 
 
-## 敲门：三次敲门声 + 房屋灯光亮起 → 稍候剪影出现 + 最终台词。
+## 敲门：三次敲门声 → 约 0.8~1.2s → 房屋灯光亮起 → 稍候剪影出现 + 最终台词。
 ## 置位 door_knocked/ending_started 后提示自动消失、禁止再次交互；
-## 台词完成前房门保持完全关闭（E 无法开门——门不属于 interactable 组）。
+## 台词完成前房门保持完全关闭（E 无法开门——门不属于 interactable 组；
+## 雷暴阵风也不会再吹开门——nudge 已锁死，若有门缝先合回 0°）。
 func knock() -> void:
 	if door_knocked or ending_started:
 		return
 	door_knocked = true
 	ending_started = true
 	girl_reveal_triggered = true
-	_play_knock()
-	_lights_on()
+	_close_door_gap()      # 阵风若曾把门吹开小缝：合回 0°，门保持完全关闭
+	_lock_storm_nudge()    # 敲门后雷暴不得再碰门（storm 侧亦检查，双保险）
+	_play_knock()          # 三次敲门声
+	await get_tree().create_timer(randf_range(KNOCK_LIGHT_DELAY_MIN, KNOCK_LIGHT_DELAY_MAX)).timeout
+	_lights_on()           # 敲门声结束后灯光亮起
+	house_lit = true
 	await get_tree().create_timer(randf_range(REVEAL_DELAY_MIN, REVEAL_DELAY_MAX)).timeout
 	_reveal()
+
+
+## 敲门瞬间：若门曾被雷暴阵风吹开（nudge 16° 小缝），合回 0°——最终演出期间
+## 门必须完全关闭，直到台词真实播放完成才自动打开。
+func _close_door_gap() -> void:
+	if _door != null and _door.has_method("close_nudged_gap"):
+		_door.close_nudged_gap()
+
+
+## 锁死雷暴后续 nudge：把 door.nudged 置 true（nudge_open 首行保护），
+## 即使 storm 因时序竞态漏检也不会再吹开门。
+func _lock_storm_nudge() -> void:
+	if _door != null and _door.get("nudged") is bool and not bool(_door.get("nudged")):
+		_door.set("nudged", true)
 
 
 ## 敲门声（三次"咚咚"，声源在门口）
@@ -156,6 +191,8 @@ func _lights_on() -> void:
 		if c.get_script() == WindowGlowScript:
 			c.set("steady_level", LIGHT_ON_ENERGY)
 		elif c.get_script() == LightFlickerScript and bool(c.get("broken")):
+			if c.has_method("revive"):
+				c.revive()   # 若曾随路灯断电（_off 已置位）先复活，再转稳定
 			c.set("broken", false)   # 门口闪灯变稳定
 	print("[GirlReveal] 房屋灯光亮起（窗户锁定 %.1f + 门口灯泡稳定）" % LIGHT_ON_ENERGY)
 
@@ -167,6 +204,7 @@ func _reveal() -> void:
 	else:
 		_build_silhouette()
 		girl_revealed.emit()
+		girl_revealed_state = true
 		await get_tree().create_timer(FADE_IN_DURATION + DIALOGUE_START_DELAY).timeout
 	_play_dialogue()
 
@@ -193,11 +231,18 @@ func _build_silhouette() -> void:
 	print("[GirlReveal] 女儿剪影出现：%s（窗前 %s）" % [sil.name, sil.global_position])
 
 
-## 播放最终台词（世界空间，声源固定在窗前；音量显著大于环境——雨夜高潮句）
+## 播放最终台词（世界空间，声源固定在窗前；音量显著大于环境——雨夜高潮句）。
+## 台词为一条完整合成音频（final_girl_dialogue.ogg，三句连读、句间停顿内嵌）：
+## 播放 → await AudioStreamPlayer3D.finished（真实播放完成信号）→ 置
+## final_dialogue_finished → 停顿约 0.8s → 自动开门。绝不使用估算时长。
+## 资源缺失时输出明确警告，按配置的后备时长（三句各 FALLBACK_LINE_SECS + 句间
+## 停顿）等待结束后再走同一完成链——不得因此提前开门。
 func _play_dialogue() -> void:
 	if final_girl_dialogue_stream == null:
-		push_warning("[GirlReveal] 未配置 final_girl_dialogue_stream，已安全跳过播放（事件已触发一次）")
-		dialogue_finished.emit()
+		var fallback := FALLBACK_LINE_SECS * 3.0 + FALLBACK_GAP_1 + FALLBACK_GAP_2
+		push_warning("[GirlReveal] 最终台词资源缺失（final_girl_dialogue_stream 为空），按配置后备时长 %.1fs 等待（三句各 %.1fs + 句间停顿 %.1f/%.1f）" % [fallback, FALLBACK_LINE_SECS, FALLBACK_GAP_1, FALLBACK_GAP_2])
+		await get_tree().create_timer(fallback).timeout
+		_finish_dialogue()
 		return
 	if _dialogue_player == null:
 		_dialogue_player = AudioStreamPlayer3D.new()
@@ -221,11 +266,19 @@ func _play_dialogue() -> void:
 		_dialogue_player.finished.connect(_on_dialogue_finished)
 
 
+## 台词真实播放完成信号（AudioStreamPlayer3D.finished）：走统一完成链
 func _on_dialogue_finished() -> void:
+	_finish_dialogue()
+
+
+## 台词完成统一链：置 final_dialogue_finished（绝不提前）→ 停顿约 0.8s →
+## 自动开门（唯一开门入口，内部再有最终保护）。
+func _finish_dialogue() -> void:
 	if final_dialogue_finished:
 		return
 	final_dialogue_finished = true
 	dialogue_finished.emit()
+	await get_tree().create_timer(POST_DIALOGUE_DELAY).timeout
 	_open_house_door_automatically()
 
 

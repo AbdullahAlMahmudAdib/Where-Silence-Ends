@@ -83,6 +83,11 @@ func _initialize() -> void:
 		print("GIRL FAIL B: 敲门声未播放")
 		quit(1)
 		return
+	# 灯光在敲门声结束后约 0.8~1.2s 亮起：等待 house_lit（最长 3s）再断言
+	t = 0.0
+	while t < 3.0 and not bool(gr.get("house_lit")):
+		await create_timer(0.05, true).timeout
+		t += 0.05
 	# 灯光亮起：所有窗户锁定 1.7 + 门口灯泡稳定
 	var steady_ok := 0
 	var flicker_light: Node = null
@@ -169,7 +174,8 @@ func _initialize() -> void:
 		quit(1)
 		return
 
-	# ---- 测试 G：空资源安全跳过（新实例，不崩溃、dialogue_finished 发出）----
+	# ---- 测试 G：空资源安全跳过（新实例，不崩溃；按配置后备时长等待后 dialogue_finished
+	# 发出，绝不提前开门）----
 	var gr2: Node = (load("res://scripts/girl_reveal_event.gd") as GDScript).new()
 	gr2.name = "GirlRevealTest2"
 	gr2.setup(main)
@@ -177,8 +183,9 @@ func _initialize() -> void:
 	main.add_child(gr2)
 	gr2.dialogue_finished.connect(func() -> void: finished2 += 1)
 	area.interact()   # 敲门交互区已被 gr2 接管
+	# 后备等待 = 3×2.2s 台词 + 1.5s + 1.0s 句间停顿 = 9.1s；最长等 13s
 	t = 0.0
-	while t < 4.0:
+	while t < 13.0:
 		if finished2 >= 1:
 			break
 		await create_timer(0.05, true).timeout

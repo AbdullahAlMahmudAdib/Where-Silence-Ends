@@ -178,3 +178,6 @@ func _blackout_lights() -> void:
 	for li in lights:
 		if li.has_method("blackout"):
 			li.blackout()
+	# 红灯笼户灯光联动熄灭（窗户/红灯笼/门缝暖光；门口闪灯已在 lights 数组里）
+	if w != null and w.has_method("blackout_special_house_lights"):
+		w.blackout_special_house_lights()

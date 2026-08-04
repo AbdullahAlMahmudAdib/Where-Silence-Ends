@@ -51,6 +51,8 @@ var special_house: Node3D        # 红灯笼那户人家（雷暴叙事引导定
 var special_door: Node3D         # 该户门口木门（HouseDoorRoot，阵风微开）
 var special_door_interact_area: Node3D  # 该户门口敲门交互区（HouseDoorInteractArea）
 var special_lantern: Node3D      # 该户红灯笼（雷暴中摇摆）
+var special_lantern_mat: StandardMaterial3D  # 红灯笼发光材质（断电/复明联动）
+var special_lantern_light: OmniLight3D       # 红灯笼灯光（断电/复明联动）
 var special_window: Node3D       # 该户一层第一扇窗（闪灯窗，最终阶段女儿剪影位）
 var special_window_glow: Node3D  # 该窗的 WindowGlow（女儿出现后停闪）
 var courtyard_gate: Node3D       # 院墙门（CourtyardGate，红灯笼户正对处）
@@ -615,6 +617,7 @@ func _build_special_house(house: Node3D, wh: Array) -> void:
 	lantern_mat.emission_enabled = true
 	lantern_mat.emission = Color(1.0, 0.1, 0.05)
 	lantern_mat.emission_energy_multiplier = 1.6
+	special_lantern_mat = lantern_mat
 	var body := MeshInstance3D.new()
 	var sphere := SphereMesh.new()
 	sphere.radius = 0.24
@@ -637,6 +640,49 @@ func _build_special_house(house: Node3D, wh: Array) -> void:
 	lantern_light.omni_range = 3.2
 	lantern_light.position = Vector3(0, -0.3, 0)
 	lantern.add_child(lantern_light)
+	special_lantern_light = lantern_light
+
+
+# ---------- 红灯笼户灯光联动（全巷断电全灭 / 院门打开复明）----------
+
+## 断电：红灯笼户全部灯光熄灭（窗户全灭 + 红灯笼灭 + 门口闪灯断电 + 门缝暖光灭）。
+## 由 ambience._blackout_lights()（玩家走到第二盏路灯）触发；窗口 steady_level=0
+## 即锁定为灭，之后敲门（_lights_on）会再锁定为稳定亮光，状态可叠加。
+func blackout_special_house_lights() -> void:
+	if special_house == null:
+		return
+	for c in special_house.get_children():
+		if c.get_script() == WindowGlowScript:
+			c.set("steady_level", 0.0)   # 窗户锁定为灭
+		elif c.get_script() == LightFlickerScript:
+			c.blackout()                  # 门口闪灯断电（已在 lights 数组，幂等）
+	if special_lantern_mat != null:
+		special_lantern_mat.emission_energy_multiplier = 0.0
+	if special_lantern_light != null:
+		special_lantern_light.light_energy = 0.0
+	if special_door != null and special_door.has_method("set_interior_glow"):
+		special_door.set_interior_glow(false)
+	print("[World] 红灯笼户灯光熄灭（断电联动）")
+
+
+## 院门完全打开：红灯笼户灯光复明（窗户恢复呼吸、红灯笼复明、门口闪灯复活、门缝暖光亮）。
+## 由 girl_reveal_event 在 courtyard_gate_opened_signal 时调用；未断电时执行也无害（幂等）。
+func restore_special_house_lights() -> void:
+	if special_house == null:
+		return
+	for c in special_house.get_children():
+		if c.get_script() == WindowGlowScript:
+			c.set("steady_level", -1.0)   # 恢复呼吸/闪烁
+		elif c.get_script() == LightFlickerScript:
+			if c.has_method("revive"):
+				c.revive()                # 门口闪灯复活（继续闪烁）
+	if special_lantern_mat != null:
+		special_lantern_mat.emission_energy_multiplier = 1.6
+	if special_lantern_light != null:
+		special_lantern_light.light_energy = 0.55
+	if special_door != null and special_door.has_method("set_interior_glow"):
+		special_door.set_interior_glow(true)
+	print("[World] 红灯笼户灯光复明（院门打开联动）")
 
 
 ## 门前石板路（几块石板从门口铺到墙边）
