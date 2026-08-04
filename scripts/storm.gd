@@ -449,6 +449,9 @@ func _apply_wetness() -> void:
 				mat.albedo_color = base_col.lerp(base_col * 0.93, w)
 			"brick":   # 砖墙：着色器按世界高度只湿下部
 				mat.set_shader_parameter("rain_wetness", w)
+			"iron":    # 旧铁门：克制湿润反光（暗、冷，不镜面）
+				mat.roughness = lerpf(base_rough, 0.32, w)
+				mat.albedo_color = base_col.lerp(base_col * 0.9, w)
 
 
 # ---------- 空间音源跟随 ----------

@@ -4,8 +4,10 @@ extends Node3D
 ##
 ## 节点结构：
 ##   WorldBoundaries
-##   ├─ RoadStartBarrier     z=+111：倒树横断道路 + 塌方碎石泥堆 + 田野段倒塌围墙
-##   ├─ RoadEndBarrier       z=-111：同上（佛影在其后 9m，80m 佛影完全可见于围挡之上）
+##   ├─ RoadStartBarrier     z=+111：村道口旧铁门（双开铁栏 + 水泥门柱 + 门底泥水）
+##   │                            + 田野段倒塌围墙（替代原倒树/泥堆/碎石）
+##   ├─ RoadEndBarrier       z=-111：倒树横断道路 + 塌方碎石泥堆 + 田野段倒塌围墙
+##   │                            （佛影在其后 9m，80m 佛影完全可见于围挡之上）
 ##   ├─ HousesBoundary       x=21.5：房屋后方矮砖墙（复用 world_gen 砖墙）+ 每户后院木栅栏
 ##   ├─ BackTreeRows         边界后方树带（道路两端 + 房屋边界后；不可达，只遮挡视线，无碰撞）
 ##   └─ CourtyardVegetation  红灯笼户院子南北缘灌木（不侵入院门扫过区 GATE_CLEAR_RECT）
@@ -36,7 +38,9 @@ func build(gen: Node3D) -> void:
 
 
 # ============================================================
-# 道路两端：倒树 + 塌方 + 倒塌围墙，横跨 x∈[-2.75,21.5]
+# 道路两端围挡，横跨 x∈[-2.75,21.5]：
+#   起点（z=+111）：村道口旧铁门 + 田野段倒塌围墙（见 _build_start_gate）
+#   终点（z=-111）：倒树 + 塌方 + 倒塌围墙
 # ============================================================
 func _build_road_barrier(dir: float) -> void:
 	var root := Node3D.new()
@@ -49,60 +53,64 @@ func _build_road_barrier(dir: float) -> void:
 	for seg in segs:
 		_add_col_box(root, Vector3((seg[0] + seg[1]) * 0.5, 0.7, z), Vector3(seg[1] - seg[0], BARRIER_H, 0.8))
 
-	# ---- 道路段（x∈[-3,3]）：倒树横断道路 + 泥堆 + 碎石 ----
+	# ---- 道路段（x∈[-2.75,2.75]）----
+	# 起点（dir>0）：村道口旧铁门；终点（dir<0）：倒树横断道路 + 泥堆 + 碎石
 	var bark := StandardMaterial3D.new()
 	bark.albedo_texture = TextureGenScript.bark()
 	bark.albedo_color = Color(0.85, 0.85, 0.85, 1.0)
 	bark.roughness = 1.0
-	var mud := StandardMaterial3D.new()
-	mud.albedo_texture = TextureGenScript.dirt()
-	mud.albedo_color = Color(0.62, 0.58, 0.52, 1.0)
-	mud.roughness = 1.0
-	# 主倒树（横躺，轴沿 x）
-	var log := _make_log(bark, Vector3(0, 0.32, z), 6.8, 0.3)
-	log.rotation.z = PI / 2.0
-	root.add_child(log)
-	# 第二棵斜压（轴沿 z，压在第一棵上）
-	var log2 := _make_log(bark, Vector3(-0.9, 0.75, z - 0.15), 4.2, 0.22)
-	log2.rotation.z = PI / 2.0
-	log2.rotation.y = 0.35
-	root.add_child(log2)
-	# 断枝
-	for off in [[1.9, -0.25], [-2.1, 0.3], [0.4, 0.45]]:
-		var tw := _make_log(bark, Vector3(off[0], 0.18, z + off[1]), 1.6, 0.08)
-		tw.rotation.z = PI / 2.0
-		tw.rotation.y = randf() * TAU
-		root.add_child(tw)
-	# 泥堆（塌方土丘，压扁球体）
-	for off in [[-2.3, 0.35], [2.4, -0.2], [0.1, -0.55]]:
-		var mi := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = randf_range(0.5, 0.8)
-		sm.height = sm.radius * 2.0
-		mi.mesh = sm
-		mi.material_override = mud
-		mi.position = Vector3(off[0], sm.radius * 0.22, z + off[1])
-		mi.scale = Vector3(randf_range(1.1, 1.6), 0.42, randf_range(1.0, 1.5))
-		mi.rotation.y = randf() * TAU
-		root.add_child(mi)
-	# 碎石（被冲散的路面石块）
-	for i in 6:
-		_add_rock(root, Vector3(randf_range(-2.6, 2.6), 0.0, z + randf_range(-0.8, 0.8)), randf_range(0.3, 0.7))
-	# 倒塌围墙的砖块（滚落到路面上）
-	for i in 3:
-		var bk := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(randf_range(0.25, 0.35), randf_range(0.14, 0.2), randf_range(0.55, 0.7))
-		var bmat := StandardMaterial3D.new()
-		bmat.albedo_texture = TextureGenScript.brick_face()
-		bmat.albedo_color = Color(0.9, 0.9, 0.95, 1.0)
-		bmat.roughness = 1.0
-		bm.material = bmat
-		bk.mesh = bm
-		bk.material_override = bmat
-		bk.position = Vector3(randf_range(-2.6, 2.6), randf_range(0.12, 0.25), z + randf_range(-0.5, 0.5))
-		bk.rotation = Vector3(randf_range(-0.4, 0.4), randf() * TAU, randf_range(-0.4, 0.4))
-		root.add_child(bk)
+	if dir > 0.0:
+		_build_start_gate(root, z)
+	else:
+		var mud := StandardMaterial3D.new()
+		mud.albedo_texture = TextureGenScript.dirt()
+		mud.albedo_color = Color(0.62, 0.58, 0.52, 1.0)
+		mud.roughness = 1.0
+		# 主倒树（横躺，轴沿 x）
+		var log := _make_log(bark, Vector3(0, 0.32, z), 6.8, 0.3)
+		log.rotation.z = PI / 2.0
+		root.add_child(log)
+		# 第二棵斜压（轴沿 z，压在第一棵上）
+		var log2 := _make_log(bark, Vector3(-0.9, 0.75, z - 0.15), 4.2, 0.22)
+		log2.rotation.z = PI / 2.0
+		log2.rotation.y = 0.35
+		root.add_child(log2)
+		# 断枝
+		for off in [[1.9, -0.25], [-2.1, 0.3], [0.4, 0.45]]:
+			var tw := _make_log(bark, Vector3(off[0], 0.18, z + off[1]), 1.6, 0.08)
+			tw.rotation.z = PI / 2.0
+			tw.rotation.y = randf() * TAU
+			root.add_child(tw)
+		# 泥堆（塌方土丘，压扁球体）
+		for off in [[-2.3, 0.35], [2.4, -0.2], [0.1, -0.55]]:
+			var mi := MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			sm.radius = randf_range(0.5, 0.8)
+			sm.height = sm.radius * 2.0
+			mi.mesh = sm
+			mi.material_override = mud
+			mi.position = Vector3(off[0], sm.radius * 0.22, z + off[1])
+			mi.scale = Vector3(randf_range(1.1, 1.6), 0.42, randf_range(1.0, 1.5))
+			mi.rotation.y = randf() * TAU
+			root.add_child(mi)
+		# 碎石（被冲散的路面石块）
+		for i in 6:
+			_add_rock(root, Vector3(randf_range(-2.6, 2.6), 0.0, z + randf_range(-0.8, 0.8)), randf_range(0.3, 0.7))
+		# 倒塌围墙的砖块（滚落到路面上）
+		for i in 3:
+			var bk := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(randf_range(0.25, 0.35), randf_range(0.14, 0.2), randf_range(0.55, 0.7))
+			var bmat := StandardMaterial3D.new()
+			bmat.albedo_texture = TextureGenScript.brick_face()
+			bmat.albedo_color = Color(0.9, 0.9, 0.95, 1.0)
+			bmat.roughness = 1.0
+			bm.material = bmat
+			bk.mesh = bm
+			bk.material_override = bmat
+			bk.position = Vector3(randf_range(-2.6, 2.6), randf_range(0.12, 0.25), z + randf_range(-0.5, 0.5))
+			bk.rotation = Vector3(randf_range(-0.4, 0.4), randf() * TAU, randf_range(-0.4, 0.4))
+			root.add_child(bk)
 
 	# ---- 田野段（x∈[3,21.5]）：倒塌围墙 + 碎石 + 灌木 + 横木 ----
 	# 断墙块：站立的整墙残段与倒塌碎段交替，随 x 分散
@@ -116,9 +124,7 @@ func _build_road_barrier(dir: float) -> void:
 		var ch := MeshInstance3D.new()
 		var cm := BoxMesh.new()
 		cm.size = Vector3(0.32, h, cl)
-		var cmat := StandardMaterial3D.new()
-		cmat.albedo_color = WET_BRICK
-		cmat.roughness = 1.0
+		var cmat := _wall_chunk_mat()
 		cm.material = cmat
 		ch.mesh = cm
 		ch.material_override = cmat
@@ -132,9 +138,7 @@ func _build_road_barrier(dir: float) -> void:
 			var cap := MeshInstance3D.new()
 			var cm2 := BoxMesh.new()
 			cm2.size = Vector3(0.44, 0.12, cl - 0.4)
-			var cmat2 := StandardMaterial3D.new()
-			cmat2.albedo_color = Color(0.26, 0.25, 0.27)
-			cmat2.roughness = 0.9
+			var cmat2 := _cap_mat()
 			cm2.material = cmat2
 			cap.mesh = cm2
 			cap.material_override = cmat2
@@ -151,7 +155,7 @@ func _build_road_barrier(dir: float) -> void:
 		fl.rotation.z = PI / 2.0
 		fl.rotation.y = randf_range(-0.3, 0.3)
 		root.add_child(fl)
-	# 泥泞路面水洼（深色污渍，贴地）
+	# 泥泞路面水洼（深色污渍，贴地；PlaneMesh 默认水平朝上，勿加 rotation.x）
 	for off in [[5.5, 0.2], [15.0, -0.4]]:
 		var p := MeshInstance3D.new()
 		var pm := PlaneMesh.new()
@@ -163,8 +167,114 @@ func _build_road_barrier(dir: float) -> void:
 		pm.material = pmat
 		p.mesh = pm
 		p.position = Vector3(off[0], 0.03, z + off[1])
-		p.rotation_degrees = Vector3(-90, 0, randf() * 360.0)
+		p.rotation_degrees = Vector3(0, randf() * 360.0, 0)
 		root.add_child(p)
+
+
+# ============================================================
+# 起点村道口：旧铁栏杆大门（替代路段倒树/泥堆/碎石）
+# ============================================================
+## 中国农村村道口旧式双开铁栏门：
+## 深灰绿旧铁 + 轻微锈斑 + 克制湿润反光（贴图 rust()，雷暴经 wet_mats 再湿）；
+## 两侧水泥门柱（压顶石 + 根部污渍）立在矮砖墙端部；门底泥水/杂草衔接路肩；
+## 门面与矮墙端部对齐（z=BARRIER_Z），不遮 z=110 的第一盏路灯。
+func _build_start_gate(root: Node3D, z: float) -> void:
+	# ---- 旧铁材质：深灰绿底 + 锈斑贴图 ----
+	var iron := StandardMaterial3D.new()
+	iron.albedo_texture = TextureGenScript.rust()
+	iron.albedo_color = Color(0.88, 0.88, 0.9, 1.0)
+	iron.metallic = 0.6
+	iron.roughness = 0.55   # 雨夜自带克制弱反光，雷暴时再压湿
+	_wet.append([iron, "iron", 0.55, iron.albedo_color])
+	var hinge_mat := StandardMaterial3D.new()   # 铰链/轴：更暗的实铁
+	hinge_mat.albedo_color = Color(0.08, 0.09, 0.1, 1.0)
+	hinge_mat.metallic = 0.6
+	hinge_mat.roughness = 0.6
+	_wet.append([hinge_mat, "iron", 0.6, hinge_mat.albedo_color])
+
+	# ---- 两侧水泥门柱（立在矮砖墙端部）----
+	var concrete := StandardMaterial3D.new()
+	concrete.albedo_texture = TextureGenScript.stone()
+	concrete.albedo_color = Color(0.42, 0.42, 0.44, 1.0)
+	concrete.roughness = 0.9
+	_wet.append([concrete, "mortar", 0.9, concrete.albedo_color])
+	var stain_mat := StandardMaterial3D.new()   # 柱根潮湿污渍（暗湿圈）
+	stain_mat.albedo_color = Color(0.09, 0.11, 0.1, 1.0)
+	stain_mat.roughness = 0.3
+	for px in [-2.75, 2.75]:
+		_add_box(root, Vector3(0.4, 2.35, 0.4), Vector3(px, 1.175, z), concrete)    # 柱身
+		_add_box(root, Vector3(0.46, 0.14, 0.46), Vector3(px, 2.42, z), concrete)    # 压顶石
+		_add_box(root, Vector3(0.42, 0.32, 0.42), Vector3(px, 0.16, z), stain_mat)   # 柱根湿渍
+		# 柱脚杂草（门前侧 + 门后侧各一丛）与碎石，衔接路肩/矮墙
+		for off in [[0.45, -0.9], [-0.5, 0.8]]:
+			_add_bush(root, Vector3(px + off[0], 0.0, z + off[1]), randf_range(0.28, 0.42))
+		_add_rock(root, Vector3(px + 0.5, 0.0, z - 0.7), randf_range(0.25, 0.4))
+		_add_rock(root, Vector3(px - 0.55, 0.0, z + 0.6), randf_range(0.2, 0.35))
+	# 右侧门柱后接一小段残墙（衔接到田野段倒塌围墙线）
+	_add_box(root, Vector3(0.3, 1.0, 0.9), Vector3(3.2, 0.5, z), _wall_chunk_mat())
+	_add_box(root, Vector3(0.4, 0.1, 1.1), Vector3(3.2, 1.02, z), _cap_mat())
+
+	# ---- 双开铁栏门：左右两扇，铰在门柱、中缝闭合 ----
+	for leaf in [-1.0, 1.0]:
+		var x0: float = leaf * 2.75    # 铰侧（门柱侧）边缘 x
+		var lx: float = leaf * 1.375   # 扇中心 x
+		# 横梁：上 y=2.02 / 中 y=1.06 / 底 y=0.24
+		for ry in [2.02, 1.06, 0.24]:
+			_add_box(root, Vector3(2.75, 0.09, 0.05), Vector3(lx, ry, z), iron)
+		# 细竖栏：16 根，间距 0.17；首根在门柱内缘外露，末根到中缝（两扇中缝 2cm 相贴）
+		for i in 16:
+			var bx: float = x0 - leaf * (0.19 + i * 0.17)
+			_add_box(root, Vector3(0.045, 2.1, 0.04), Vector3(bx, 1.1, z), iron)
+		# 铰链：上下各一（铁件跨门柱内缘，可见的挂铁）
+		for hy in [1.95, 0.42]:
+			_add_box(root, Vector3(0.12, 0.14, 0.07), Vector3(x0 - leaf * 0.2, hy, z), hinge_mat)
+
+	# ---- 门底泥水/水迹（全部避开第一盏路灯光池范围：池 x∈[-1.15,3.85]、z≤110）----
+	# 路面水洼（贴路面 y=0.17；路面 x∈[-1.65,-1.15] 是灯池以外的区域，放这里）
+	for off in [[-1.4, 0.17, 0.45], [-2.2, 0.10, 0.6]]:   # [x, 贴面高度, 最大半宽]（后者在泥土路肩 y=0.10）
+		var p := MeshInstance3D.new()
+		var pm := PlaneMesh.new()
+		pm.size = Vector2(off[2] * randf_range(0.8, 1.0), off[2] * randf_range(0.55, 0.75))
+		var pmat := StandardMaterial3D.new()
+		pmat.albedo_color = Color(0.1, 0.09, 0.08, 0.8)
+		pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		pmat.roughness = 0.35
+		pm.material = pmat
+		p.mesh = pm
+		p.material_override = pmat
+		p.position = Vector3(off[0], off[1], z - 1.4)
+		p.rotation_degrees = Vector3(0, randf() * 360.0, 0)
+		root.add_child(p)
+	# 门底中线一小片泥泞（道路尽头与门之间贴地 y=0.03；灯池已止于 z=110 不重叠）
+	var g := MeshInstance3D.new()
+	var gm := PlaneMesh.new()
+	gm.size = Vector2(1.0, 0.55)
+	var gmat := StandardMaterial3D.new()
+	gmat.albedo_color = Color(0.09, 0.085, 0.07, 0.8)
+	gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gmat.roughness = 0.4
+	gm.material = gmat
+	g.mesh = gm
+	g.material_override = gmat
+	g.position = Vector3(0.4, 0.03, z - 0.25)
+	g.rotation_degrees = Vector3(0, randf() * 360.0, 0)
+	root.add_child(g)
+
+
+## 田野段断墙的墙面材质（青灰 + 砖缝贴图，与倒塌围墙同色系）
+func _wall_chunk_mat() -> StandardMaterial3D:
+	var cm := StandardMaterial3D.new()
+	cm.albedo_color = WET_BRICK
+	cm.roughness = 1.0
+	return cm
+
+
+## 残墙压顶石材质（与田野段站立的墙段一致）
+func _cap_mat() -> StandardMaterial3D:
+	var cm := StandardMaterial3D.new()
+	cm.albedo_color = Color(0.26, 0.25, 0.27)
+	cm.roughness = 0.9
+	return cm
 
 
 # ============================================================
@@ -330,6 +440,18 @@ func _add_bush(parent: Node, pos: Vector3, s: float) -> void:
 	mi.position = pos + Vector3(0, sm.height * 0.35, 0)
 	mi.scale = Vector3(randf_range(0.8, 1.4), 0.6, randf_range(0.8, 1.4))
 	mi.rotation.y = randf() * TAU
+	parent.add_child(mi)
+
+
+## 带材质的长方体（mesh + material_override 双设，同现有样式）
+func _add_box(parent: Node, size: Vector3, pos: Vector3, mat: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	bm.material = mat
+	mi.mesh = bm
+	mi.material_override = mat
+	mi.position = pos
 	parent.add_child(mi)
 
 

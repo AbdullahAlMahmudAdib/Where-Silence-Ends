@@ -208,6 +208,42 @@ static func stone(size: int = 256) -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
+## 旧铁门：深灰绿底 + 稀疏锈斑 + 竖向雨渍（克制的年久失修感，不锈穿）
+static func rust(size: int = 256) -> ImageTexture:
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var noise := FastNoiseLite.new()
+	noise.seed = 133
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 0.05
+	noise.fractal_octaves = 4
+	var patch := FastNoiseLite.new()   # 锈斑：低频斑块（稍大稍密，可见但不锈穿）
+	patch.seed = 134
+	patch.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	patch.frequency = 0.016
+	var stain := FastNoiseLite.new()   # 雨渍：竖向拉伸的高频条
+	stain.seed = 135
+	stain.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	stain.frequency = 0.012
+	for y in size:
+		for x in size:
+			var n := noise.get_noise_2dv(Vector2(x, y)) * 0.5 + 0.5
+			# 深灰绿铁底
+			var c := Color(0.145 + n * 0.05, 0.155 + n * 0.05, 0.13 + n * 0.045, 1.0)
+			# 锈斑：斑块中心聚锈（暗橙→深棕），边缘淡——只有"轻微锈斑"不是大面锈蚀
+			var p := patch.get_noise_2dv(Vector2(x, y)) * 0.5 + 0.5
+			if p > 0.60:
+				var rust_c := Color(0.30 + n * 0.10, 0.19 + n * 0.06, 0.09 + n * 0.03, 1.0)
+				c = c.lerp(rust_c, minf((p - 0.60) * 2.8, 0.8))
+			elif p > 0.54:
+				c = c.lerp(Color(0.20 + n * 0.05, 0.16 + n * 0.04, 0.11 + n * 0.02, 1.0), (p - 0.54) * 4.0)
+			# 竖向雨渍（深色细条，铁底上留下旧水痕）
+			var st := stain.get_noise_2dv(Vector2(x * 0.5, y * 2.6)) * 0.5 + 0.5
+			if st > 0.56:
+				c = c.darkened(minf((st - 0.56) * 1.6, 0.38))
+			img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
+
+
 ## 风化木板（路牌/门板）
 static func wood(size: int = 256) -> ImageTexture:
 	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)

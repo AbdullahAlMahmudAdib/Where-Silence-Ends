@@ -867,10 +867,16 @@ func _make_light(pos: Vector3, side: float, broken: bool, dead: bool, lamp_index
 	bulb.position = Vector3(0, -0.15, 0)
 	lights.append(light)
 
-	# 地面光池
+	# 地面光池（第一盏灯 z=110 紧邻起点围挡：收短光池止于路面尽头 z=110，
+	# 不越过村口铁门线——否则无光照阴影的发光平面会浮在门底地面形成异常光贴图）
+	var pool_pos_z := pos.z
+	var pool_z_size := 5.0
+	if lamp_index == 0:
+		pool_pos_z = LANE_LEN * 0.5 - 1.25   # 108.75 → 光池 z∈[107.5,110.0]
+		pool_z_size = 2.5
 	var pool := MeshInstance3D.new()
 	var qm := QuadMesh.new()
-	qm.size = Vector2(5.0, 5.0)
+	qm.size = Vector2(5.0, pool_z_size)
 	var pool_mat := StandardMaterial3D.new()
 	pool_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	pool_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -878,7 +884,7 @@ func _make_light(pos: Vector3, side: float, broken: bool, dead: bool, lamp_index
 	pool_mat.albedo_color = Color(1.0, 0.75, 0.5, 1.0)
 	qm.material = pool_mat
 	pool.mesh = qm
-	pool.position = Vector3(arm_sign * 1.35, 0.05, pos.z)
+	pool.position = Vector3(arm_sign * 1.35, 0.05, pool_pos_z)
 	pool.rotation_degrees = Vector3(-90, 0, 0)
 	add_child(pool)
 	light.pool_node = pool   # 断电事件联动熄灭光池
