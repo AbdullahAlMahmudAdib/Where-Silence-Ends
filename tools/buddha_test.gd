@@ -54,15 +54,22 @@ func _run() -> void:
 	buddha = main.buddha
 
 	# 1) 延迟生成检查：开局佛像不存在，玩家走到第二个路灯（z≤59）后构建
+	# （121MB GLB 后台线程加载约需数秒，_try_spawn 每帧重试，资源就绪即生成——轮询等待）
 	print("BUDDHA 开局: buddha_root=%s（应 null，未生成）" % str(buddha.get("buddha_root")))
 	player.global_position = Vector3(0, 0.1, 58.0)
-	await create_timer(0.5, true).timeout
+	var tw := 0.0
+	while tw < 12.0:
+		var broot: Node3D = buddha.get("buddha_root")
+		if broot != null:
+			break
+		await create_timer(0.2, true).timeout
+		tw += 0.2
 	var broot: Node3D = buddha.get("buddha_root")
 	if broot == null:
-		print("FAIL: 到达第二个路灯（z=58）后佛影未生成")
+		print("FAIL: 到达第二个路灯（z=58）后佛影未生成（12s 超时）")
 		quit(1)
 		return
-	print("BUDDHA 延迟生成: OK（z=58 触发构建，开局未加载）")
+	print("BUDDHA 延迟生成: OK（z=58 触发构建，%.1fs 内资源就绪，开局未加载）" % tw)
 
 	# 2) 回观察区触发断电 → 雷暴
 	player.global_position = Vector3(0, 0.1, 30.0)

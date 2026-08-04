@@ -79,7 +79,7 @@ func get_prompt() -> String:
 		return ""
 	if not bool(_controller.get("letter_read")) or bool(_controller.get("has_stick")):
 		return ""
-	return "[E] 拾取木棍"
+	return tr("INTERACT_PICK_UP_STICK")
 
 
 func interact() -> void:

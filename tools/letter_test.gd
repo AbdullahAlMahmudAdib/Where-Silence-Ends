@@ -18,6 +18,9 @@ func _make_probe(dur: float = 0.4) -> AudioStreamWAV:
 	return w
 
 func _initialize() -> void:
+	var S: Node = get_root().get_node("Settings")
+	if S != null:
+		S.call("set_locale", "zh_CN")   # 正文断言为中文：测试确定性
 	var main: Node = (load("res://main.tscn") as PackedScene).instantiate()
 	get_root().add_child(main)
 	await create_timer(1.0, true).timeout
@@ -90,9 +93,9 @@ func _initialize() -> void:
 		quit(1)
 		return
 
-	# 正文检查
+	# 正文检查（纸条正文已本地化：读实际 RichTextLabel 文本，按当前语言断言）
 	var ui: Control = vt.get("_letter_ui")
-	var txt: String = ui.get("LETTER_TEXT")
+	var txt: String = (ui.get("_text") as RichTextLabel).text
 	print("LETTER: 正文含'第四盏灯'=%s 含'木棍'=%s 含'钥匙藏在叶子里'=%s" % [str("第四盏灯" in txt), str("木棍" in txt), str("钥匙藏在叶子里" in txt)])
 	if "第四盏灯" not in txt or "钥匙藏在叶子里" not in txt:
 		print("LETTER FAIL: 正文不完整")

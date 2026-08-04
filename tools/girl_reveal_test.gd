@@ -29,6 +29,9 @@ func _make_probe(dur: float = 0.8) -> AudioStreamWAV:
 	return w
 
 func _initialize() -> void:
+	var S: Node = root.get_node("Settings")
+	if S != null:
+		S.call("set_locale", "zh_CN")   # 提示断言为中文：测试确定性
 	main = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
 	await create_timer(1.0, true).timeout

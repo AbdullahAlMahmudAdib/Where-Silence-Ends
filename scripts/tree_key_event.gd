@@ -101,7 +101,7 @@ func get_prompt() -> String:
 		return ""
 	if not bool(_controller.get("has_stick")) or tree_hit:
 		return ""
-	return "[E] 敲打树叶"
+	return tr("INTERACT_HIT_LEAVES")
 
 
 func interact() -> void:

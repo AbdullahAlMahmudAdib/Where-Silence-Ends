@@ -22,7 +22,7 @@ const WHISPER_DELAY_MAX := 1.2    # 延迟上限
 const LEFT_DISTANCE := 6.0        # 玩家左侧 5~7m
 const BACK_DISTANCE := 1.0        # 略微偏后 0.5~1.5m
 const VOICE_HEIGHT := 1.3         # 声源高度 1.2~1.4m（像从矮砖墙/树丛后传来）
-const SUBTITLE_TEXT := "爸爸……"
+const SUBTITLE_KEY := "DIALOGUE_DAD"   # 字幕翻译键：zh"爸爸……" / en"Dad..."（语音始终为中文）
 const SUBTITLE_HOLD := 0.15       # 语音结束后字幕保留时长（规范 0.1~0.25s）
 const NO_STREAM_FALLBACK := 1.2   # 资源缺失时"爸爸……"的后备时长（规范约 1.2s）
 
@@ -83,6 +83,7 @@ func _play_whisper() -> void:
 	if _whisper_player == null:
 		_whisper_player = AudioStreamPlayer3D.new()
 		_whisper_player.name = "GirlVoicePlayer"
+		_whisper_player.bus = "Dialogue"         # 对白总线：主界面"对白音量"滑块控制人物语音
 		_whisper_player.unit_size = 6.0          # 6m 内全满（CLAMPED 近距不放大，无爆音）
 		_whisper_player.max_distance = 30.0
 		_whisper_player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
@@ -111,8 +112,8 @@ func _on_whisper_finished_impl() -> void:
 
 
 func _show_subtitle() -> void:
-	if _subtitle != null and _subtitle.has_method("show_subtitle"):
-		_subtitle.show_subtitle(SUBTITLE_TEXT)
+	if _subtitle != null and _subtitle.has_method("show_subtitle_key"):
+		_subtitle.show_subtitle_key(SUBTITLE_KEY)
 
 
 func _hide_subtitle() -> void:

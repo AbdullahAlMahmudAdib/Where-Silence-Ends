@@ -223,7 +223,7 @@ func _check_interact() -> void:
 	var target = ray.get_collider()
 	var text := ""
 	if target != null and target is Node and target.is_in_group("interactable"):
-		text = target.get_prompt() if target.has_method("get_prompt") else "交互"
+		text = target.get_prompt() if target.has_method("get_prompt") else tr("INTERACT_FALLBACK")
 		# 黄线轮廓：仅命中可拾取物时显示（移开视线/超距立即隐藏）
 		if _outlined_target != target:
 			_clear_outline()

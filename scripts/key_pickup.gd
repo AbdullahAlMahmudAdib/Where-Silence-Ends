@@ -72,7 +72,7 @@ func activate_pickup() -> void:
 func get_prompt() -> String:
 	if not key_ready:
 		return ""
-	return "[E] 拾取钥匙"
+	return tr("INTERACT_PICK_UP_KEY")
 
 
 func interact() -> void:

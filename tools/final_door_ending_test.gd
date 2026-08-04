@@ -33,6 +33,9 @@ func _make_probe(dur: float = 0.8) -> AudioStreamWAV:
 	return w
 
 func _initialize() -> void:
+	var S: Node = root.get_node("Settings")
+	if S != null:
+		S.call("set_locale", "zh_CN")   # 提示/名单断言为中文：测试确定性
 	main = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
 	await create_timer(1.0, true).timeout
@@ -49,17 +52,15 @@ func _initialize() -> void:
 	await create_timer(0.5, true).timeout
 
 	# ============ 测试 A：新游戏启动 ============
-	var title: Control = ui._title
-	var has_credits := false
-	for c in title.find_children("*", "VBoxContainer", true, false):
-		if c.name == "Credits":
-			has_credits = true
-	print("TEST A: 标题可见=%s 标题下无 Credits=%s credits_started=%s（应全 true/false）" % [str(title.visible), str(not has_credits), str(ui.credits_started)])
-	if not title.visible or has_credits or bool(ui.credits_started):
-		print("TEST FAIL A: 开始页显示或播放了制作名单")
+	# 标题覆盖层已迁往独立主界面：游戏场景直接开始、无标题节点、无制作名单
+	var has_title := ui.get("_title") != null
+	var credits_visible: bool = (ui._credits_box as Control).visible
+	print("TEST A: 无标题覆盖层=%s Credits 层可见=%s credits_started=%s（应 true/false/false）" % [str(not has_title), str(credits_visible), str(ui.credits_started)])
+	if has_title or credits_visible or bool(ui.credits_started):
+		print("TEST FAIL A: 新游戏显示标题覆盖层或播放了制作名单")
 		quit(1)
 		return
-	print("TEST A: PASS（开始页正常，无制作名单）")
+	print("TEST A: PASS（新游戏直接开始，无标题覆盖层，无制作名单）")
 
 	# ============ 测试 B：房门交互 ============
 	# B1 院门未开：不能隔墙敲
@@ -262,7 +263,7 @@ func _initialize() -> void:
 		print("TEST FAIL D: 制作名单结束后未显示返回标题/退出游戏")
 		quit(1)
 		return
-	# 返回标题 → credits 重置；再次开始不残留
+	# 返回标题 → 切回独立主界面（菜单无 Credits 概念）；再次开始不残留
 	current_scene = main
 	var back_btn: Button = null
 	for b in ui._end_buttons.find_children("*", "Button", true, false):
@@ -271,20 +272,23 @@ func _initialize() -> void:
 			break
 	back_btn.pressed.emit()
 	await create_timer(1.2, true).timeout
+	var menu: Node = get_root().get_node_or_null("MainMenu")
+	var game_gone: bool = get_root().get_node_or_null("Main") == null
+	print("TEST D: 返回标题后当前场景=MainMenu=%s 游戏场景已卸载=%s（应 true/true）" % [str(menu != null), str(game_gone)])
+	if menu == null or not game_gone:
+		print("TEST FAIL D: 返回标题未切回独立主界面")
+		quit(1)
+		return
+	# 从主界面再次开始新游戏：credits 不残留
+	current_scene = menu
+	menu._on_start_pressed()
+	await create_timer(1.5, true).timeout
 	var new_main: Node = get_root().get_node_or_null("Main")
 	var new_ui: Node = new_main.get("ui") if new_main != null else null
 	var reset_ok: bool = new_ui != null and not bool(new_ui.credits_started) \
 		and not (new_ui._credits_box as Control).visible
-	print("TEST D: 返回标题后新场景 credits_started=%s Credits 层可见=%s（应 false/false）" % [str(new_ui.credits_started if new_ui else "?"), str((new_ui._credits_box as Control).visible if new_ui else "?")])
+	print("TEST D: 再次开始后新场景 credits_started=%s Credits 层可见=%s（应 false/false）" % [str(new_ui.credits_started if new_ui else "?"), str((new_ui._credits_box as Control).visible if new_ui else "?")])
 	if not reset_ok:
-		print("TEST FAIL D: 返回标题后制作名单未重置")
-		quit(1)
-		return
-	# 再次开始新游戏：credits 保持隐藏
-	(new_ui as Node)._start_game()
-	await create_timer(0.5, true).timeout
-	print("TEST D: 再次开始后 credits_started=%s（应 false，不残留）" % str(new_ui.credits_started))
-	if bool(new_ui.credits_started) or (new_ui._credits_box as Control).visible:
 		print("TEST FAIL D: 再次开始新游戏残留制作名单")
 		quit(1)
 		return

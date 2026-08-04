@@ -49,8 +49,9 @@ const REVEAL_DELAY_MAX := 1.0      # 上限
 const FADE_IN_DURATION := 0.6      # 剪影淡入时长
 const DIALOGUE_START_DELAY := 0.5  # 剪影淡入完成后到开口的间隔
 const POST_DIALOGUE_DELAY := 0.8   # 台词真实播放完成到自动开门的停顿（规范约 0.8s）
-## 三句字幕文本（严格：不改词、不合并、不带引号/角色名前缀）
-const DIALOGUE_TEXTS := ["爸爸……", "那些花，开得可红了。", "你不是一直想见我吗？"]
+## 三句字幕翻译键（zh 严格不改词/不合并/无前缀；en 见 CSV——字幕随语言，
+## 语音始终为中文录音）
+const DIALOGUE_TEXTS := ["DIALOGUE_DAD", "DIALOGUE_FLOWERS_RED", "DIALOGUE_WANTED_TO_SEE_ME"]
 ## 某句语音资源缺失时的后备时长（明确配置，非猜测）：
 ## "爸爸……"约 1.2s；后两句各约 2.5s（规范 2.3~3.0 内）
 const LINE_FALLBACK_SECS := [1.2, 2.5, 2.5]
@@ -158,7 +159,7 @@ func get_door_prompt() -> String:
 		_player.global_position.z - _interact_area.global_position.z).length()
 	if d > PROMPT_MAX_DIST or d < PROMPT_MIN_DIST:
 		return ""   # 距离约 1.3~2.0m
-	return "[E] 敲门"
+	return tr("INTERACT_KNOCK_DOOR")
 
 
 ## 敲门：三次敲门声 → 约 0.8~1.2s → 房屋灯光亮起 → 稍候剪影出现 + 最终台词。
@@ -274,12 +275,12 @@ func _build_silhouette() -> void:
 func _play_dialogue() -> void:
 	var streams := [dialogue_line1_stream, dialogue_line2_stream, dialogue_line3_stream]
 	for i in DIALOGUE_TEXTS.size():
-		var text: String = DIALOGUE_TEXTS[i]
+		var key: String = DIALOGUE_TEXTS[i]
 		var stream: AudioStream = streams[i]
 		if stream == null:
 			# 资源缺失：字幕 + 明确后备时长 + 警告（不得立即跳过字幕和台词阶段）
 			push_warning("[GirlReveal] 第 %d 句台词资源缺失，按配置后备时长 %.1fs 等待" % [i + 1, LINE_FALLBACK_SECS[i]])
-			_show_subtitle(text)
+			_show_subtitle(key)
 			await get_tree().create_timer(LINE_FALLBACK_SECS[i]).timeout
 			await get_tree().create_timer(SUBTITLE_HOLD).timeout
 			_hide_subtitle()
@@ -288,7 +289,7 @@ func _play_dialogue() -> void:
 			elif i == 1:
 				await get_tree().create_timer(FALLBACK_GAP_2).timeout
 			continue
-		_show_subtitle(text)
+		_show_subtitle(key)
 		_play_line(stream, i + 1)
 		await _dialogue_player.finished
 		# 语音真实播放完成 → 字幕保留约 0.15s → 淡出（再进入下一句/结局链）
@@ -306,7 +307,8 @@ func _play_line(stream: AudioStream, line_no: int) -> void:
 		_dialogue_player.max_distance = 30.0
 		_dialogue_player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 		_dialogue_player.attenuation_filter_cutoff_hz = 4500.0   # 仅轻微柔化（不再闷）
-		_dialogue_player.bus = "Effects"          # 轻混响（室内传声感）
+		_dialogue_player.bus = "Dialogue"         # 对白总线（含同参数轻混响，保留室内传声感）；
+												  # 主界面"对白音量"滑块只控制语音，不影响效果声
 		_dialogue_player.volume_db = 8.0          # 台词显著可闻（雨夜高潮，不能太小）
 		add_child(_dialogue_player)
 	_dialogue_player.stream = stream
@@ -318,9 +320,9 @@ func _play_line(stream: AudioStream, line_no: int) -> void:
 	print("[GirlReveal] 第 %d 句播放：位置=%s 时长=%.2fs" % [line_no, _dialogue_player.global_position, stream.get_length()])
 
 
-func _show_subtitle(text: String) -> void:
-	if _subtitle != null and _subtitle.has_method("show_subtitle"):
-		_subtitle.show_subtitle(text)
+func _show_subtitle(key: String) -> void:
+	if _subtitle != null and _subtitle.has_method("show_subtitle_key"):
+		_subtitle.show_subtitle_key(key)
 
 
 func _hide_subtitle() -> void:

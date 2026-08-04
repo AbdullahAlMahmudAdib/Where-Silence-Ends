@@ -31,10 +31,11 @@ const HOLD_AFTER_AUDIO := 0.15
 const FADE_IN := 0.12
 const FADE_OUT := 0.15
 
-var subtitles_enabled := true   # 默认开启（本轮不做设置页）
+var subtitles_enabled := true   # 默认开启（主界面设置可关）
 
 var _label: Label
 var _tween: Tween
+var _current_key := ""          # 正在显示的翻译键（语言切换时即时刷新）
 
 
 func _ready() -> void:
@@ -97,7 +98,15 @@ func _build() -> void:
 
 ## 显示一条字幕（默认淡入 0.12s）。调用方负责与语音播放同步。
 func show_subtitle(text: String) -> void:
+	_current_key = ""
 	display_subtitle(text, FADE_IN, FADE_OUT)
+
+
+## 通过翻译键显示字幕（推荐）：语音流程只传键，字幕系统显示时 tr()——
+## 语言切换（NOTIFICATION_TRANSLATION_CHANGED）后即时刷新当前字幕。
+func show_subtitle_key(key: String) -> void:
+	_current_key = key
+	display_subtitle(tr(key), FADE_IN, FADE_OUT)
 
 
 ## 淡出并隐藏当前字幕（默认淡出 0.15s）。
@@ -117,6 +126,14 @@ func clear_subtitle_immediately() -> void:
 	_label.modulate.a = 1.0
 
 
+## 设置字幕开关（主界面设置面板调用）：关闭时安全清理现有字幕文字，
+## 不影响语音播放与剧情等待（display_subtitle 内也已检查开关）。
+func set_subtitles_enabled(v: bool) -> void:
+	subtitles_enabled = v
+	if not v:
+		clear_subtitle_immediately()
+
+
 ## 带自定义淡入淡出的显示接口。新字幕出现前先安全清理上一条。
 func display_subtitle(text: String, fade_in: float = FADE_IN, fade_out: float = FADE_OUT) -> void:
 	if not subtitles_enabled:
@@ -133,3 +150,10 @@ func _kill_tween() -> void:
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
 	_tween = null
+
+
+## 语言切换通知：当前字幕用新语言重取（语音不受影响）
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		if _current_key != "" and visible:
+			_label.text = tr(_current_key)

@@ -1,6 +1,9 @@
 extends Node3D
-## 主场景：搭建世界环境（夜空、月光、雾、后期）、音频总线，
+## 主场景（游戏场景）：搭建世界环境（夜空、月光、雾、后期），
 ## 并编排世界生成、玩家、风声与环境事件、UI。
+## 只由主界面"开始游戏"后加载（res://main.tscn）；项目启动场景是
+## ui/main_menu.tscn。Audio Bus 由 Settings 单例（autoload）创建与持久化，
+## 本场景不再负责总线。
 ## 注意：跨文件引用一律用 preload，不依赖全局类缓存，冷启动也不会失败。
 
 const WorldGenScript := preload("res://scripts/world_gen.gd")
@@ -33,7 +36,8 @@ var moon_light: DirectionalLight3D
 
 
 func _ready() -> void:
-	_setup_audio()
+	# 游戏场景只在"开始游戏"后加载：直接进入新一局（不再有标题画面）
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 	# 世界
 	world = WorldGenScript.new()
@@ -45,10 +49,10 @@ func _ready() -> void:
 	_setup_environment()
 	_setup_moon()
 
-	# 玩家
+	# 玩家（新一局：直接开始，出生点与朝向为初始默认）
 	player = PlayerScript.new()
 	player.position = Vector3(0, 0.1, 88.0)
-	player.input_enabled = false
+	player.input_enabled = true
 	add_child(player)
 
 	# 风声
@@ -74,7 +78,9 @@ func _ready() -> void:
 	# 统一对白字幕系统（screen space，层 2：高于交互提示层 1，低于淡黑/名单/暂停层 3）
 	subtitle_system = SubtitleScene.instantiate()
 	subtitle_system.name = "SubtitleSystem"
+	# 读取主界面保存的字幕开关（Settings 单例，与主界面同一份配置）
 	add_child(subtitle_system)
+	subtitle_system.set_subtitles_enabled(Settings.subtitles_enabled)
 
 	# 佛影结束后的一次性左侧女孩童声事件（监听 buddha_reveal_finished）
 	father_whisper = FatherWhisperEventScript.new()
@@ -101,32 +107,6 @@ func _ready() -> void:
 	player.ui = ui
 
 	player.setup_registry(world.lights)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-
-
-# ---------- 音频总线 ----------
-func _setup_audio() -> void:
-	var names := ["Ambient", "Effects", "UI"]
-	for n in names:
-		if AudioServer.get_bus_index(n) == -1:
-			AudioServer.add_bus()
-			AudioServer.set_bus_name(AudioServer.bus_count - 1, n)
-
-	var amb_idx := AudioServer.get_bus_index("Ambient")
-	var lp := AudioEffectLowPassFilter.new()
-	lp.cutoff_hz = 800.0
-	AudioServer.add_bus_effect(amb_idx, lp)
-
-	var fx_idx := AudioServer.get_bus_index("Effects")
-	var rev := AudioEffectReverb.new()
-	rev.room_size = 0.32
-	rev.damping = 0.55
-	rev.wet = 0.14
-	rev.dry = 1.0
-	AudioServer.add_bus_effect(fx_idx, rev)
-
-	var ui_idx := AudioServer.get_bus_index("UI")
-	AudioServer.set_bus_send(ui_idx, "Master")
 
 
 # ---------- 世界环境（夜 + 雾 + 后期）----------
@@ -198,10 +178,3 @@ func _setup_moon() -> void:
 	add_child(moon_light)
 
 
-func _on_start_game() -> void:
-	player.input_enabled = true
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-
-
-func _on_quit() -> void:
-	get_tree().quit()

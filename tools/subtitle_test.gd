@@ -59,6 +59,9 @@ func _failmsg(msg: String) -> void:
 
 
 func _initialize() -> void:
+	var S: Node = root.get_node("Settings")
+	if S != null:
+		S.call("set_locale", "zh_CN")   # 字幕正文断言为中文：测试确定性
 	main = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
 	await create_timer(1.0, true).timeout

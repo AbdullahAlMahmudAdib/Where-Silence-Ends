@@ -1,0 +1,59 @@
+keys,zh_CN,en
+TITLE_GAME,《乡间小巷》,Country Lane
+MENU_START,开始游戏,Start Game
+MENU_SETTINGS,设置,Settings
+MENU_QUIT,退出游戏,Quit
+MENU_LANGUAGE,语言,Language
+LANGUAGE_CHINESE,简体中文,简体中文
+LANGUAGE_ENGLISH,English,English
+COMMON_BACK,返回,Back
+COMMON_CONFIRM,确定,Confirm
+COMMON_CANCEL,取消,Cancel
+SETTINGS_MASTER_VOLUME,主音量,Master Volume
+SETTINGS_AMBIENCE_VOLUME,环境音量,Ambience Volume
+SETTINGS_DIALOGUE_VOLUME,对白音量,Dialogue Volume
+SETTINGS_SUBTITLES,字幕,Subtitles
+SETTINGS_DISPLAY_MODE,显示模式,Display Mode
+SETTINGS_WINDOWED,窗口,Windowed
+SETTINGS_FULLSCREEN,全屏,Fullscreen
+SETTINGS_ON,开,On
+SETTINGS_OFF,关,Off
+QUIT_CONFIRM,确定要退出游戏吗？,Are you sure you want to quit?
+RETURN_TO_TITLE,返 回 标 题,Return to Title
+PAUSE_TITLE,暂  停,Paused
+PAUSE_RESUME,继 续 游 戏,Resume
+PAUSE_QUIT,退 出 游 戏,Quit
+PAUSE_ENV,环境声,Ambience
+PAUSE_SFX,音效,Sound FX
+PAUSE_TIP,风声会随着暂停继续响……,The wind keeps blowing while paused……
+TOAST_NIGHT,夜深了……,Night has fallen……
+HINT_CONTROLS,WASD 移动 · Shift 奔跑 · F 手电 · E 交互 · Esc 菜单,WASD Move · Shift Run · F Flashlight · E Interact · Esc Menu
+INTERACT_READ_NOTE,[E] 查看纸条,[E] Read note
+INTERACT_PICK_UP_STICK,[E] 拾取木棍,[E] Pick up stick
+INTERACT_HIT_LEAVES,[E] 敲打树叶,[E] Tap the leaves
+INTERACT_PICK_UP_KEY,[E] 拾取钥匙,[E] Pick up key
+INTERACT_UNLOCK_GATE,[E] 用钥匙开门,[E] Unlock gate
+INTERACT_KNOCK_DOOR,[E] 敲门,[E] Knock
+INTERACT_LOCK_INSPECT,[E] 查看门锁,[E] Inspect the lock
+INTERACT_FALLBACK,交互,Interact
+MESSAGE_DOOR_LOCKED,门锁着。,It's locked.
+ITEM_STICK_ACQUIRED,获得：木棍,Acquired: Stick
+ITEM_KEY_ACQUIRED,获得：旧钥匙,Acquired: Old Key
+LETTER_CLOSE,收 起,Close
+NOTE_BODY_P1,爸爸，你还记得我们以前玩的找东西吗？,"Dad, do you remember the finding game
+we used to play?"
+NOTE_BODY_P2,从你来的地方开始数，,Start counting from the way you came.
+NOTE_BODY_P3,[u]第四盏灯[/u]下面有一根木棍。,"There's a stick beneath
+the [u]fourth streetlight[/u]."
+NOTE_BODY_P4,拿着它，回到[u]第二盏灯[/u]，,"Take it back to the [u]second streetlight[/u],"
+NOTE_BODY_P5,敲一敲离它最近的那棵树。,and tap the tree closest to it.
+NOTE_BODY_P6,钥匙藏在叶子里。,The key is hidden among the leaves.
+DIALOGUE_DAD,爸爸……,Dad...
+DIALOGUE_FLOWERS_RED,那些花，开得可红了。,The flowers were so red.
+DIALOGUE_WANTED_TO_SEE_ME,你不是一直想见我吗？,Haven't you always wanted to see me?
+CREDITS_ROLE_DIRECTOR,导演 / 编剧 / 策划 / 测试,Director / Writer / Designer / QA
+CREDITS_NAME_DIRECTOR,晓圣baby,晓圣baby
+CREDITS_ROLE_PROGRAM,程序与技术实现 / 场景与美术 / 声音设计,Programming & Technical Implementation / Environment & Art / Sound Design
+CREDITS_NAME_PROGRAM,Deepseek V4 Flash正式版,Deepseek V4 Flash Official Release
+CREDITS_TOOLS,使用工具,Tools
+CREDITS_THANKS,感谢游玩,Thank You for Playing

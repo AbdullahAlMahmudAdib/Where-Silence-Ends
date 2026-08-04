@@ -1,19 +1,24 @@
 class_name UILayer
 extends CanvasLayer
-## UI 层：标题画面、HUD 提示、暂停菜单、电影颗粒覆盖层。
+## UI 层：HUD 提示、暂停菜单、电影颗粒覆盖层、结局淡黑与制作名单。
+## 注：正式主界面是独立场景 ui/main_menu.tscn（项目启动场景），游戏场景
+## 只在"开始游戏"后加载；本层不再包含标题画面（不再有任意键开始）。
 
 const FONT_BODY := ["Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "SimHei"]
 const FONT_TITLE := ["SimSun", "Songti SC", "NSimSun", "Microsoft YaHei"]
 
+## 暂停内容块垂直锚点：26.85% ≈ 旧版 1920×1080 设计下中心 y=290
+## （旧代码 position(-230,-250) 的垂直分量）——本轮只修水平居中，垂直位置不变；
+## 水平方向固定锚点 0.5 + grow BOTH（内容块压在视口水平正中央，无手写 position.x）
+const PAUSE_ANCHOR_Y := 0.2685
+
 var main  # 主节点（动态类型，避免编译期依赖）
-var _started := false
+var _started := true   # 游戏场景加载即开始（标题画面已迁往独立主界面）
 var _paused := false
 var _prompt_fade: Tween
 
 var _top_layer: CanvasLayer   # 顶层（layer=3）：结局淡黑/制作名单/暂停菜单——
 							  # 高于字幕层(2)；字幕层高于交互提示层(1)
-var _title: Control
-var _title_label: RichTextLabel
 var _toast: Label
 var _prompt: Label
 var _hint: Label
@@ -47,10 +52,12 @@ func _build() -> void:
 	add_child(_top_layer)
 	_build_grain()
 	_build_letterbox()
-	_build_title()
 	_build_ending()
 	_build_hud()
 	_build_pause()
+	# 游戏场景加载即开局：开场提示与操作提示（主界面淡出后进入）
+	_show_toast()
+	_show_hint()
 
 
 func _font(variants: Array, size: int, spacing: int = 0) -> FontVariation:
@@ -143,64 +150,6 @@ func _build_letterbox() -> void:
 		add_child(bar)
 
 
-# ---------- 标题画面 ----------
-func _build_title() -> void:
-	_title = Control.new()
-	_title.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(_title)
-
-	var bg := ColorRect.new()
-	bg.color = Color(0.0, 0.0, 0.0, 0.97)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_title.add_child(bg)
-
-	# 大标题《乡间小巷》
-	_title_label = RichTextLabel.new()
-	_title_label.text = "乡间小巷"
-	_title_label.set_anchors_preset(Control.PRESET_CENTER)
-	_title_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_title_label.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_title_label.custom_minimum_size = Vector2(900, 170)
-	_title_label.position = Vector2(-450, -330)
-	_title_label.add_theme_font_override("normal_font", _font(FONT_TITLE, 96, 18))
-	_title_label.add_theme_color_override("default_color", Color(0.84, 0.8, 0.72, 1.0))
-	_title_label.add_theme_color_override("shadow_color", Color(0.0, 0.0, 0.0, 0.85))
-	_title_label.add_theme_constant_override("shadow_offset_x", 0)
-	_title_label.add_theme_constant_override("shadow_offset_y", 5)
-	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title_label.visible_characters = 0
-	_title.add_child(_title_label)
-
-	# 副标题
-	var sub := _make_label("— —  夜  ·  行  — —", _font(FONT_TITLE, 26, 14), Color(0.62, 0.57, 0.5, 0.0), Vector2(600, 50))
-	sub.set_anchors_preset(Control.PRESET_CENTER)
-	sub.position = Vector2(-300, -258)
-	sub.modulate.a = 0.0
-	_title.add_child(sub)
-
-	# 进入提示
-	var hint := _make_label("按下任意键 开始", _font(FONT_BODY, 19, 3), Color(0.74, 0.7, 0.62, 0.0), Vector2(460, 44))
-	hint.set_anchors_preset(Control.PRESET_CENTER)
-	hint.position = Vector2(-230, 300)
-	_title.add_child(hint)
-
-	# 入场动画：标题打字 → 稍停 → 标题微暗 → 副标题 → 进入提示
-	# （制作名单不属于标题画面——只出现在最终结局，见 start_credits）
-	var tw := create_tween()
-	tw.tween_interval(0.35)
-	tw.tween_property(_title_label, "visible_characters", _title_label.get_total_character_count(), 1.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(_title_label, "modulate:a", 1.0, 1.25).from(0.0)
-	tw.tween_interval(0.6)
-	tw.tween_property(_title_label, "modulate:a", 0.5, 0.8)
-	tw.parallel().tween_property(sub, "modulate:a", 1.0, 0.6)
-	tw.tween_interval(0.6)
-	tw.tween_property(hint, "modulate:a", 1.0, 0.8)
-	# 提示呼吸闪烁
-	var pulse1 := create_tween().set_loops()
-	pulse1.tween_interval(1.6)
-	pulse1.tween_property(hint, "modulate:a", 0.35, 1.0).set_trans(Tween.TRANS_SINE)
-
-
 # ---------- 结局：淡黑 → 制作名单 → 结束按钮 ----------
 func _build_ending() -> void:
 	# 结局淡黑层（隐藏；start_ending 时淡入）
@@ -246,13 +195,10 @@ func _build_ending() -> void:
 	_end_buttons.modulate.a = 0.0
 	_credits_box.add_child(_end_buttons)
 
-	var back := _pause_button("返 回 标 题")
-	back.pressed.connect(func():
-		get_tree().paused = false
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		get_tree().reload_current_scene())
+	var back := _pause_button(tr("RETURN_TO_TITLE"))
+	back.pressed.connect(_back_to_title)
 	_end_buttons.add_child(back)
-	var quit := _pause_button("退 出 游 戏")
+	var quit := _pause_button(tr("PAUSE_QUIT"))
 	quit.pressed.connect(func():
 		get_tree().quit())
 	_end_buttons.add_child(quit)
@@ -289,19 +235,20 @@ func start_credits() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_credit_labels.clear()
 	var credits: VBoxContainer = _credits_vbox
+	# 名单文字随当前语言（tr() 构建时取词；语言只改文字，不改署名内容/顺序）
 	var credit_lines: Array = [
-		["《乡间小巷》", FONT_TITLE, 44, Color(0.9, 0.84, 0.72)],
-		["导演 / 编剧 / 策划 / 测试", FONT_BODY, 18, Color(0.72, 0.68, 0.6)],
-		["晓圣baby", FONT_TITLE, 30, Color(0.9, 0.84, 0.72)],
-		["程序与技术实现 / 场景与美术 / 声音设计", FONT_BODY, 18, Color(0.72, 0.68, 0.6)],
-		["Deepseek V4 Flash正式版", FONT_TITLE, 30, Color(0.9, 0.84, 0.72)],
-		["使用工具", FONT_BODY, 15, Color(0.55, 0.53, 0.5)],
+		["TITLE_GAME", FONT_TITLE, 44, Color(0.9, 0.84, 0.72)],
+		["CREDITS_ROLE_DIRECTOR", FONT_BODY, 18, Color(0.72, 0.68, 0.6)],
+		["CREDITS_NAME_DIRECTOR", FONT_TITLE, 30, Color(0.9, 0.84, 0.72)],
+		["CREDITS_ROLE_PROGRAM", FONT_BODY, 18, Color(0.72, 0.68, 0.6)],
+		["CREDITS_NAME_PROGRAM", FONT_TITLE, 30, Color(0.9, 0.84, 0.72)],
+		["CREDITS_TOOLS", FONT_BODY, 15, Color(0.55, 0.53, 0.5)],
 		["Godot 4.7", FONT_BODY, 19, Color(0.74, 0.7, 0.62)],
 		["Blender", FONT_BODY, 19, Color(0.74, 0.7, 0.62)],
-		["感谢游玩", FONT_TITLE, 34, Color(0.92, 0.86, 0.72)],
+		["CREDITS_THANKS", FONT_TITLE, 34, Color(0.92, 0.86, 0.72)],
 	]
 	for ln in credit_lines:
-		var cl := _make_label(ln[0], _font(ln[1], ln[2], 2), ln[3])
+		var cl := _make_label(tr(ln[0]), _font(ln[1], ln[2], 2), ln[3])
 		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cl.modulate.a = 0.0
 		credits.add_child(cl)
@@ -345,7 +292,7 @@ func _build_hud() -> void:
 	_hint.offset_top = -70
 	_hint.offset_right = 620
 	_hint.offset_bottom = -44
-	_hint.text = "WASD 移动 · Shift 奔跑 · F 手电 · E 交互 · Esc 菜单"
+	_hint.text = tr("HINT_CONTROLS")
 	_hint.add_theme_font_override("font", _font(FONT_BODY, 15, 1))
 	_hint.add_theme_color_override("font_color", Color(0.66, 0.64, 0.6, 0.75))
 	_hint.modulate.a = 0.0
@@ -358,7 +305,7 @@ func _build_hud() -> void:
 	_toast.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_toast.custom_minimum_size = Vector2(900, 80)
 	_toast.position = Vector2(-450, -40)
-	_toast.text = "夜深了……"
+	_toast.text = tr("TOAST_NIGHT")
 	_toast.add_theme_font_override("font", _font(FONT_TITLE, 40, 8))
 	_toast.add_theme_color_override("font_color", Color(0.8, 0.76, 0.68, 1.0))
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -369,26 +316,41 @@ func _build_hud() -> void:
 # ---------- 暂停菜单 ----------
 func _build_pause() -> void:
 	_pause_panel = Control.new()
+	_pause_panel.name = "PausePanel"
 	_pause_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pause_panel.visible = false
 	_top_layer.add_child(_pause_panel)   # 顶层：暂停菜单显示在字幕上方
 
 	var dim := ColorRect.new()
+	dim.name = "DarkOverlay"
 	dim.color = Color(0.0, 0.0, 0.0, 0.62)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pause_panel.add_child(dim)
 
+	# 全屏居中容器：内容块（标题/按钮/音量/提示）整体水平居中；
+	# 旧版 box.position(-230,-250) 手写偏移在 grow BOTH 下把内容块中心推到
+	# 视口左 38%（约 -230px）——清除，改由锚点 0.5 + grow BOTH 压在水平正中央；
+	# 垂直锚点 PAUSE_ANCHOR_Y（26.85%）= 旧版设计中心 y 290，垂直位置不变
+	var full := Control.new()
+	full.name = "FullScreenCenter"
+	full.set_anchors_preset(Control.PRESET_FULL_RECT)
+	full.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pause_panel.add_child(full)
+
 	var box := VBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_CENTER)
+	box.name = "PauseMenuContent"
+	box.anchor_left = 0.5
+	box.anchor_right = 0.5
+	box.anchor_top = PAUSE_ANCHOR_Y
+	box.anchor_bottom = PAUSE_ANCHOR_Y
 	box.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	box.grow_vertical = Control.GROW_DIRECTION_BOTH
 	box.custom_minimum_size = Vector2(460, 0)
-	box.position = Vector2(-230, -250)
 	box.add_theme_constant_override("separation", 14)
-	_pause_panel.add_child(box)
+	full.add_child(box)
 
 	var title := Label.new()
-	title.text = "暂  停"
+	title.text = tr("PAUSE_TITLE")
 	title.add_theme_font_override("font", _font(FONT_TITLE, 46, 10))
 	title.add_theme_color_override("font_color", Color(0.85, 0.8, 0.72))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -396,20 +358,16 @@ func _build_pause() -> void:
 
 	box.add_child(_spacer(10))
 
-	var resume := _pause_button("继 续 游 戏")
+	var resume := _pause_button(tr("PAUSE_RESUME"))
 	resume.pressed.connect(func():
 		toggle_pause())
 	box.add_child(resume)
 
-	var back_title := _pause_button("返 回 标 题")
-	back_title.pressed.connect(func():
-		# 先解除暂停再重载场景：新场景从标题画面开始，全部事件状态（女孩剪影/台词等）重置
-		get_tree().paused = false
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		get_tree().reload_current_scene())
+	var back_title := _pause_button(tr("RETURN_TO_TITLE"))
+	back_title.pressed.connect(_back_to_title)
 	box.add_child(back_title)
 
-	var quit := _pause_button("退 出 游 戏")
+	var quit := _pause_button(tr("PAUSE_QUIT"))
 	quit.pressed.connect(func():
 		get_tree().quit())
 	box.add_child(quit)
@@ -417,11 +375,11 @@ func _build_pause() -> void:
 	box.add_child(_spacer(18))
 
 	# 音量
-	for cfg in [["主音量", "Master"], ["环境声", "Ambient"], ["音效", "Effects"]]:
+	for cfg in [["SETTINGS_MASTER_VOLUME", "Master"], ["PAUSE_ENV", "Ambient"], ["PAUSE_SFX", "Effects"]]:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 18)
 		var lab := Label.new()
-		lab.text = cfg[0]
+		lab.text = tr(cfg[0])
 		lab.custom_minimum_size = Vector2(110, 30)
 		lab.add_theme_font_override("font", _font(FONT_BODY, 17, 2))
 		lab.add_theme_color_override("font_color", Color(0.78, 0.76, 0.72))
@@ -441,7 +399,7 @@ func _build_pause() -> void:
 	box.add_child(_spacer(8))
 
 	var tip := Label.new()
-	tip.text = "风声会随着暂停继续响……"
+	tip.text = tr("PAUSE_TIP")
 	tip.add_theme_font_override("font", _font(FONT_BODY, 13, 1))
 	tip.add_theme_color_override("font_color", Color(0.5, 0.5, 0.5))
 	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -506,15 +464,30 @@ func toggle_pause() -> void:
 	if _paused:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		create_tween().tween_property(_pause_panel, "modulate:a", 1.0, 0.25)
+		# —— 临时：暂停菜单水平居中调试输出（验收后删除）——
+		var box: Control = _pause_panel.get_node_or_null("FullScreenCenter/PauseMenuContent")
+		if box != null:
+			call_deferred("_print_pause_center_debug", box)
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
-# 用 _input 而不是 _unhandled_input：标题界面的控件会拦截鼠标事件，
-# _input 在 GUI 之前触发，保证任意键/点击都能开始
-func _input(event: InputEvent) -> void:
-	if not _started and (event is InputEventKey or event is InputEventMouseButton) and event.pressed:
-		_start_game()
+## 临时：暂停菜单水平居中调试（验收后删除）
+func _print_pause_center_debug(box: Control) -> void:
+	var viewport_center_x: float = get_viewport().get_visible_rect().size.x * 0.5
+	var content_center_x: float = box.get_global_rect().get_center().x
+	print("PAUSE CENTER DEBUG: viewport_center_x=%.1f content_center_x=%.1f center_error=%.2f" \
+		% [viewport_center_x, content_center_x, content_center_x - viewport_center_x])
+
+
+## 返回标题：解除暂停 → 清空字幕 → 切回独立主界面（新实例重新开始菜单环境声，
+## 游戏世界随场景切换卸载；主界面不含制作名单，credits 状态随本场景释放归零）。
+func _back_to_title() -> void:
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if main != null and main.get("subtitle_system") != null:
+		main.get("subtitle_system").clear_subtitle_immediately()
+	get_tree().change_scene_to_file("res://ui/main_menu.tscn")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -527,21 +500,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			toggle_pause()
 
 
+## 兼容保留（历史测试/诊断工具调用）：游戏场景加载即开始，本函数为空操作
 func _start_game() -> void:
 	if _started:
 		return
 	_started = true
-	# 新游戏启动：防御性清空字幕（正常流程里字幕系统此刻本来就隐藏）
-	if main != null and main.get("subtitle_system") != null:
-		main.get("subtitle_system").clear_subtitle_immediately()
-	var tw := create_tween()
-	tw.tween_property(_title, "modulate:a", 0.0, 0.7).set_trans(Tween.TRANS_SINE)
-	tw.tween_callback(func():
-		_title.visible = false
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-		main._on_start_game()
-		_show_toast()
-		_show_hint())
 
 
 func _show_toast() -> void:

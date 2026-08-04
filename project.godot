@@ -12,9 +12,13 @@ config_version=5
 
 config/name="乡间小巷"
 config/version="0.1.0"
-run/main_scene="res://main.tscn"
+run/main_scene="res://ui/main_menu.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 config/icon="res://icon.svg"
+
+[autoload]
+
+Settings="*res://scripts/settings.gd"
 
 [display]
 

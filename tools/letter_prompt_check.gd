@@ -1,5 +1,8 @@
 extends SceneTree
 func _initialize() -> void:
+	var S: Node = get_root().get_node("Settings")
+	if S != null:
+		S.call("set_locale", "zh_CN")   # 提示断言为中文：测试确定性
 	var main: Node = (load("res://main.tscn") as PackedScene).instantiate()
 	get_root().add_child(main)
 	await create_timer(1.0, true).timeout

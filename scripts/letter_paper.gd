@@ -100,7 +100,7 @@ func _paper_texture() -> ImageTexture:
 
 
 func get_prompt() -> String:
-	return "[E] 查看纸条"
+	return tr("INTERACT_READ_NOTE")
 
 
 func interact() -> void:

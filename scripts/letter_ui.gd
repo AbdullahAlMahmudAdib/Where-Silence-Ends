@@ -7,7 +7,9 @@ extends Control
 signal letter_closed   # 关闭时发出（控制器恢复玩家控制）
 signal letter_read_first_time   # 首次阅读完成（仅一次，为下一阶段预留接口）
 
-const LETTER_TEXT := "爸爸，你还记得我们以前玩的找东西吗？\n\n从你来的地方开始数，\n[u]第四盏灯[/u]下面有一根木棍。\n\n拿着它，回到[u]第二盏灯[/u]，\n敲一敲离它最近的那棵树。\n\n钥匙藏在叶子里。"
+## 纸条正文：按段落拆为翻译键（NOTE_BODY_P1~P6），zh/en 各自保持段落与换行；
+## 语言切换时通过 NOTIFICATION_TRANSLATION_CHANGED 即时刷新（再次查看即当前语言）。
+const LETTER_KEYS := ["NOTE_BODY_P1", "NOTE_BODY_P2", "NOTE_BODY_P3", "NOTE_BODY_P4", "NOTE_BODY_P5", "NOTE_BODY_P6"]
 
 var _dim: ColorRect
 var _paper: Panel
@@ -49,12 +51,14 @@ func setup(controller: Node, player: Node3D) -> void:
 
 	# 正文（RichTextLabel 支持 [u] 下划线强调）
 	_text = RichTextLabel.new()
-	_text.set_anchors_preset(Control.PRESET_FULL_RECT)
+	# 纯绝对定位（锚点全 0）：锚点预设+绝对坐标混用会让 right/bottom 锚点按纸张尺寸
+	# 放大标签（实测 492×440 变 1052×1000），自动换行宽度随之失效、英文溢出纸张右缘
 	_text.position = Vector2(34, 40)
 	_text.size = Vector2(492, 440)
 	_text.bbcode_enabled = true
-	_text.text = LETTER_TEXT
 	_text.fit_content = true
+	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # 按英文单词智能换行：残余超宽也不断词、不越界
+	_refresh_note_text()
 	_text.scroll_active = false
 	_text.add_theme_font_size_override("normal_font_size", 23)
 	_text.add_theme_color_override("default_color", Color(0.18, 0.13, 0.10))
@@ -70,7 +74,7 @@ func setup(controller: Node, player: Node3D) -> void:
 
 	# 收起按钮
 	_close_btn = Button.new()
-	_close_btn.text = "收 起"
+	_close_btn.text = tr("LETTER_CLOSE")
 	_close_btn.position = Vector2(250, 520)
 	_close_btn.size = Vector2(80, 32)
 	_close_btn.add_theme_font_size_override("font_size", 16)
@@ -116,3 +120,28 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			KEY_E, KEY_ESCAPE:
 				close()
 				get_viewport().set_input_as_handled()
+
+
+## 按当前语言拼纸条正文（段落 + 空行，保留 [u] 强调）；语言切换即时刷新。
+## 英文 P4/P5 是同一句跨行（Take it back…/and tap…），段间只换行不空行；
+## 中文两句各自成段、保留段间空行——正文结构按语言分开，内容仍在翻译文件里。
+func _refresh_note_text() -> void:
+	var parts: PackedStringArray = []
+	var is_en := TranslationServer.get_locale().begins_with("en")
+	for i in LETTER_KEYS.size():
+		if i > 0:
+			var sep := "\n\n"
+			if is_en and i == 4:
+				sep = "\n"
+			parts.append(sep)
+		parts.append(tr(LETTER_KEYS[i]))
+	if _text != null:
+		_text.text = "".join(parts)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		if _text != null:
+			_refresh_note_text()
+		if _close_btn != null:
+			_close_btn.text = tr("LETTER_CLOSE")

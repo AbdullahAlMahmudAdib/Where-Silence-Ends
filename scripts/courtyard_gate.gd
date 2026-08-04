@@ -159,8 +159,8 @@ func get_prompt_for_lock() -> String:
 	if _player.global_position.distance_to(lock.global_position) > INTERACT_RANGE:
 		return ""
 	if bool(_controller.get("has_courtyard_key")):
-		return "[E] 用钥匙开门"
-	return "[E] 查看门锁"
+		return tr("INTERACT_UNLOCK_GATE")
+	return tr("INTERACT_LOCK_INSPECT")
 
 
 ## 锁位交互（GateLock 转发）
