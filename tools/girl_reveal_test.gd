@@ -75,11 +75,11 @@ func _initialize() -> void:
 	area.interact()   # 模拟玩家按 E（敲门交互区）
 	var t := 0.0
 	while t < 1.5:
-		if gr.get_node_or_null("KnockSoundPlayer") != null and (gr.get_node_or_null("KnockSoundPlayer") as AudioStreamPlayer3D).playing:
+		if gr.get_node_or_null("KnockAudioPlayer") != null and (gr.get_node_or_null("KnockAudioPlayer") as AudioStreamPlayer3D).playing:
 			break
 		await create_timer(0.05, true).timeout
 		t += 0.05
-	if gr.get_node_or_null("KnockSoundPlayer") == null:
+	if gr.get_node_or_null("KnockAudioPlayer") == null:
 		print("GIRL FAIL B: 敲门声未播放")
 		quit(1)
 		return
@@ -127,9 +127,15 @@ func _initialize() -> void:
 	var win: Node3D = world.special_window
 	var dist: float = sil.global_position.distance_to(win.global_position)
 	var rot_ok: bool = absf(rad_to_deg(sil.rotation.y)) > 85.0 and absf(rad_to_deg(sil.rotation.y)) < 95.0
-	print("GIRL C: 剪影已显现 距窗=%.2fm（应<0.3m） 朝向=%.1f°（应≈-90）" % [dist, rad_to_deg(sil.rotation.y)])
-	if dist > 0.3 or not rot_ok:
-		print("GIRL FAIL C: 剪影位置/朝向错误")
+	# 剪影底边贴近窗户下沿：QuadMesh 半高 0.55，底边 = 中心 Y - 0.55（应≈0.95+0.03=0.98）
+	var bottom: float = sil.global_position.y - 0.55
+	var bottom_ok: bool = bottom > 0.93 and bottom < 1.03
+	# 头顶仍完整在窗洞内（窗洞 1.15~2.45；头顶 = 中心 Y + 0.385）
+	var head_top: float = sil.global_position.y + 0.385
+	var head_ok: bool = head_top > 1.4 and head_top < 2.45
+	print("GIRL C: 剪影已显现 距窗=%.2fm 朝向=%.1f° 底边y=%.2f（应≈0.98，贴近窗下沿） 头顶y=%.2f（应在窗洞内）" % [dist, rad_to_deg(sil.rotation.y), bottom, head_top])
+	if dist > 0.3 or not rot_ok or not bottom_ok or not head_ok:
+		print("GIRL FAIL C: 剪影位置/朝向/底边高度错误")
 		quit(1)
 		return
 

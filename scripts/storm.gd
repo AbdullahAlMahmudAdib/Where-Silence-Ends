@@ -44,6 +44,8 @@ var _next_thunder_close := false   # 下一次雷声是否近雷（首雷用）
 var _reassign_timer := 0.0
 var _sway_phase := 0.0
 var _rain_material: StandardMaterial3D
+var _rain_duck := 0.0        # 敲门期间道路雨击的临时压降（dB，自动恢复）
+var _rain_duck_t := 0.0
 var stats := {"flashes": 0, "thunders": 0}   # 验证用统计
 var first_flash_at := -1.0                   # 验证用：首次闪电的风暴时刻
 
@@ -84,6 +86,13 @@ func _ready() -> void:
 
 func state_name() -> String:
 	return ["idle", "storm_pending", "storm_active"][state]
+
+
+## 敲门期间调用：把高频道路雨击临时压降 db 分贝，持续 dur 秒后自动恢复原音量。
+## 不触碰暴雨底噪/树冠/屋檐（只压"高频雨声"，敲门结束后雨声恢复，雨不静音）。
+func duck_rain_road(db: float, dur: float) -> void:
+	_rain_duck = db
+	_rain_duck_t = dur
 
 
 # ---------- 雨水视觉（旧系统，保留为 RainVisual_Legacy，本轮不启用）----------
@@ -264,9 +273,14 @@ func _process(delta: float) -> void:
 		_rain_visual.set_gust(g)
 		_rain_visual.set_rain_level(_rain_level)
 
+	# 敲门期间的短暂压降：只降高频道路雨击 1~2dB，约 1.6s 后自动恢复原公式
+	if _rain_duck_t > 0.0:
+		_rain_duck_t -= delta
+		if _rain_duck_t <= 0.0:
+			_rain_duck = 0.0
 	# 音效音量：暴雨底噪/道路雨击随风与雨势起伏
 	_rain_bed.volume_db = -22.0 + 8.0 * _rain_level + 4.0 * g
-	_rain_road.volume_db = -26.0 + 12.0 * _rain_level
+	_rain_road.volume_db = -26.0 + 12.0 * _rain_level - _rain_duck
 	for p in _canopy_players:
 		p.volume_db = -30.0 + 12.0 * _rain_level + 8.0 * g
 	for p in _eave_players:

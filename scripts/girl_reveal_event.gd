@@ -10,7 +10,8 @@ extends Node3D
 ##   1.2~2.0m、无纸条界面）；射线命中真门任意位置都解析到这里：
 ##   HouseDoorInteractArea（紧贴门面 0.06m，覆盖整扇门）与
 ##   RealHouseDoorCollision（真门面板同尺寸碰撞）转发同一个 knock()；
-## - 灯光亮起：红灯笼户所有窗户锁定为稳定亮光 + 门口闪灯停止闪烁；
+## - 灯光亮起（仅红灯笼户，其他房屋保持停电黑暗）：所有窗户锁定为稳定亮光 +
+##   门口闪灯停止闪烁 + 红灯笼复明（world.light_lantern_house）；
 ## - 剪影：程序生成的女孩剪影贴图（儿童身高体态 + 及肩发轮廓），无清晰面孔、
 ##   不发光、不挥手、不靠近玻璃、台词期间基本静止；
 ## - 台词为一条完整合成音频（final_girl_dialogue.ogg 约 9.9s，三句连读、
@@ -46,6 +47,8 @@ const FALLBACK_GAP_1 := 1.5        # 后备句间停顿①（规范区间 1.2~1.
 const FALLBACK_GAP_2 := 1.0        # 后备句间停顿②（规范区间 0.8~1.2 中值）
 const LIGHT_ON_ENERGY := 1.7       # 敲门后窗户锁定亮度（平时 0.85~1.4 呼吸/闪烁）
 const QUAD_SIZE := Vector2(0.7, 1.1)   # 剪影面片尺寸（头+肩+上身，下身被窗台遮挡）
+const WINDOW_FRAME_BOTTOM := 0.95  # 窗户下沿（GLB wood surface 实测：玻璃 1.15~2.45，窗台梁 0.95~1.15）
+const SILL_GAP := 0.03             # 剪影底边距窗框下沿的空隙（规范 0.01~0.05m）
 
 ## 敲门交互条件（与 courtyard_gate.gd 的院墙中线一致）
 const GATE_X := 2.75               # 院墙中线（红灯笼户院墙门）
@@ -90,13 +93,11 @@ func setup(m: Node) -> void:
 		_controller.courtyard_gate_opened_signal.connect(_on_gate_opened_rearm)
 
 
-## 院门完全打开 → 补挂敲门交互区（幂等）+ 红灯笼户灯光复明（断电联动）
+## 院门完全打开 → 补挂敲门交互区（幂等）。
+## 注意：不再复明红灯笼户灯光——全巷断电后整村保持黑暗，直到玩家敲门
+## （_lights_on）才仅点亮红灯笼户（任务顺序：断电→黑村→谜题→敲门→单户亮）。
 func _on_gate_opened_rearm() -> void:
 	_arm_interact_area()
-	if main != null and main.get("world") != null:
-		var world: Node = main.get("world")
-		if world.has_method("restore_special_house_lights"):
-			world.restore_special_house_lights()
 
 
 ## 敲门交互区挂上事件回调（幂等；交互区与真门碰撞均已由建房时创建）。
@@ -158,24 +159,34 @@ func knock() -> void:
 	_reveal()
 
 
-## 敲门声（三次"咚咚"，声源在门洞口）
+## 敲门声（三次"咚咚"，声源在真门洞口 HouseDoorInteractArea 位置）。
+## 音量 0dB + unit_size 2 + max_distance 15：玩家距门 1.3~2.0m 时无衰减全音量；
+## 播放时对道路雨击（高频雨声）做 1.5dB/1.6s 短暂压降，确保暴雨中清楚可闻，
+## 结束后由 storm 自行恢复原雨声公式。
 func _play_knock() -> void:
 	if _knock_player == null:
 		_knock_player = AudioStreamPlayer3D.new()
-		_knock_player.name = "KnockSoundPlayer"
+		_knock_player.name = "KnockAudioPlayer"
 		_knock_player.bus = "Effects"
 		_knock_player.stream = AudioSynthScript.door_knock_three()
 		_knock_player.unit_size = 2.0
-		_knock_player.max_distance = 20.0
-		_knock_player.volume_db = -3.0
+		_knock_player.max_distance = 15.0
+		_knock_player.volume_db = 0.0
 		add_child(_knock_player)
 	var anchor: Node3D = _interact_area if _interact_area != null else _door
 	if anchor != null:
 		_knock_player.global_position = anchor.global_position
+	# 敲门期间高频雨声降 1.5dB（约 1.6s 后自动恢复，风暴不断音）
+	if main != null and main.get("storm") != null:
+		var st: Node = main.get("storm")
+		if st.has_method("duck_rain_road"):
+			st.duck_rain_road(1.5, 1.6)
 	_knock_player.play()
 
 
-## 房屋灯光亮起：红灯笼户所有窗户锁定稳定亮光 + 门口灯泡停止闪烁
+## 房屋灯光亮起：只点亮挂红灯笼的房屋——所有窗户锁定稳定亮光 +
+## 门口灯泡停止闪烁 + 红灯笼复明（world.light_lantern_house，只动该户节点列表）。
+## 其他房屋保持停电黑暗，路灯永不复活。
 func _lights_on() -> void:
 	if _house == null:
 		return
@@ -186,7 +197,11 @@ func _lights_on() -> void:
 			if c.has_method("revive"):
 				c.revive()   # 若曾随路灯断电（_off 已置位）先复活，再转稳定
 			c.set("broken", false)   # 门口闪灯变稳定
-	print("[GirlReveal] 房屋灯光亮起（窗户锁定 %.1f + 门口灯泡稳定）" % LIGHT_ON_ENERGY)
+	if main != null and main.get("world") != null:
+		var world: Node = main.get("world")
+		if world.has_method("light_lantern_house"):
+			world.light_lantern_house()   # 仅红灯笼复明（明确节点列表）
+	print("[GirlReveal] 红灯笼户灯光亮起（窗户锁定 %.1f + 门口灯泡稳定 + 红灯笼）" % LIGHT_ON_ENERGY)
 
 
 ## 显影：剪影出现在红灯笼户一层闪灯窗，然后开口
@@ -201,7 +216,12 @@ func _reveal() -> void:
 	_play_dialogue()
 
 
-## 剪影：深色面片立在窗前（与窗户同朝向），程序生成女孩贴图，淡入一次
+## 剪影：深色面片立在窗前（与窗户同朝向），程序生成女孩贴图，淡入一次。
+## Y 定位（实测 GLB 窗洞）：玻璃下沿 1.15m、窗台梁 0.95~1.15m（wood surface 实测）。
+## QuadMesh 原点在中心 → 中心 Y = 窗框下沿(0.95) + 空隙(0.03) + 贴图半高(0.55) = 1.53，
+## 底边 0.98 距窗框下沿 3cm（规范 0.01~0.05m 内）；女孩脚底在窗台梁上被遮挡，
+## 呈现"站在窗后"（头 1.55~1.92 完整在窗洞 1.15~2.45 内，不悬浮在窗中央）。
+## X：窗面外侧 5cm（GLB 玻璃为不透明面片，放玻璃后方会完全不可见——保持现侧）。
 func _build_silhouette() -> void:
 	var sil := MeshInstance3D.new()
 	sil.name = "GirlSilhouette"
@@ -215,12 +235,14 @@ func _build_silhouette() -> void:
 	qm.material = mat
 	sil.mesh = qm
 	sil.rotation.y = -PI / 2.0   # 面向 -x（与窗户同向，朝路/朝院）
-	# 窗前约 5cm（贴在窗面外侧），比窗面略靠外，呈现为窗前剪影；下身落到窗台下
-	sil.position = _house.to_local(_window.global_position) + Vector3(-0.05, -0.1, 0)
+	# 中心 Y = 窗框下沿 + 空隙 + 贴图半高（原点在中心，不是把原点放窗沿上）
+	var window_y: float = _window.position.y   # 窗面中心 Y（生成器固定 1.8）
+	var center_y: float = WINDOW_FRAME_BOTTOM + SILL_GAP + QUAD_SIZE.y * 0.5
+	sil.position = _house.to_local(_window.global_position) + Vector3(-0.05, center_y - window_y, 0)
 	_house.add_child(sil)
 	_silhouette = sil
 	create_tween().tween_property(mat, "albedo_color:a", 1.0, FADE_IN_DURATION).set_trans(Tween.TRANS_SINE)
-	print("[GirlReveal] 女儿剪影出现：%s（窗前 %s）" % [sil.name, sil.global_position])
+	print("[GirlReveal] 女儿剪影出现：%s（窗前 %s，底边 y=%.2f）" % [sil.name, sil.global_position, sil.global_position.y - QUAD_SIZE.y * 0.5])
 
 
 ## 播放最终台词（世界空间，声源固定在窗前；音量显著大于环境——雨夜高潮句）。

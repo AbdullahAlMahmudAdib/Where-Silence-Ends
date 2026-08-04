@@ -122,11 +122,11 @@ func _initialize() -> void:
 	player._do_interact()   # 模拟真实按 E
 	var t := 0.0
 	while t < 1.5:
-		if gr.get_node_or_null("KnockSoundPlayer") != null:
+		if gr.get_node_or_null("KnockAudioPlayer") != null:
 			break
 		await create_timer(0.05, true).timeout
 		t += 0.05
-	var knock_played: bool = gr.get_node_or_null("KnockSoundPlayer") != null
+	var knock_played: bool = gr.get_node_or_null("KnockAudioPlayer") != null
 	await create_timer(0.6, true).timeout
 	var fake_panel: Node3D = door.find_child("DoorPanel", true, false)
 	var fake_pivot: Node3D = door.find_child("HouseDoorPivot", true, false)

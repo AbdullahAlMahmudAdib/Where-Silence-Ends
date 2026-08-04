@@ -171,13 +171,20 @@ func _stop_insects() -> void:
 	_cicada_timer.stop()
 
 
-## 全巷路灯闪烁后熄灭
+## 全巷路灯闪烁后熄灭：路灯先进入 2.5s 抽搐熄灭动画；在动画完成的那一刻
+## （路灯 _off 全部置位、风暴 T=0 的前后脚）调用 set_village_power(false)，
+## 让全村房屋窗户变黑（红灯笼户同样黑暗）——统一入口，调用恰好一次。
 func _blackout_lights() -> void:
 	var w: Node = _world.get("world") as Node
 	var lights: Array = w.get("lights") if w != null else []
 	for li in lights:
 		if li.has_method("blackout"):
 			li.blackout()
-	# 红灯笼户灯光联动熄灭（窗户/红灯笼/门缝暖光；门口闪灯已在 lights 数组里）
-	if w != null and w.has_method("blackout_special_house_lights"):
-		w.blackout_special_house_lights()
+	# 等 2.5s 抽搐动画完成（与 LightFlicker._process 的 _off 置位时刻对齐）
+	create_tween().tween_callback(_village_blackout).set_delay(2.5)
+
+
+func _village_blackout() -> void:
+	var w: Node = _world.get("world") as Node
+	if w != null and w.has_method("set_village_power"):
+		w.set_village_power(false)

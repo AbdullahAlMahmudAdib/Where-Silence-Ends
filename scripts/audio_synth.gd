@@ -238,25 +238,32 @@ static func door_knock(seed_val: int = 2102) -> AudioStreamWAV:
 	return make_wav(normalize(out, 0.75), false)
 
 
-## 敲门声——三声"咚"（最终阶段敲门：t=0 / 0.28 / 0.56，三次敲门）
+## 敲门声——三声"咚"（最终阶段敲门：t=0 / 0.35 / 0.80，节奏 0.35s + 0.45s）。
+## 频段设计（修复"听不到敲门声"的根因：旧版 88% 能量在 82Hz 亚低频，
+## 150Hz 以上可闻内容 ≈0，暴雨中小扬声器上完全被盖住）：
+## - 82Hz 低音"咚"（门板共鸣，提供体感低频）；
+## - 265Hz 中频"笃"（木盒共振——普通扬声器可闻的主体）；
+## - 500~2600Hz 噪声瞬态"咔"（敲击摩擦，音量比旧版提高约 1 倍，穿透雨墙）。
 static func door_knock_three(seed_val: int = 2103) -> AudioStreamWAV:
 	var n := int(0.9 * SR)
 	var out := PackedFloat32Array()
 	out.resize(n)
 	var wood := white_noise(n, seed_val)
-	bandpass(wood, 400.0, 1800.0)
+	bandpass(wood, 500.0, 2600.0)
 	for i in n:
 		var t := float(i) / SR
-		# 三声：t=0 / 0.28 / 0.56，各为衰减低音（木门共鸣）+ 噪声瞬态（敲击摩擦）
+		# 三声：t=0 / 0.35 / 0.80，各为低音共鸣 + 中频木盒共振 + 噪声瞬态
 		var body := 0.0
+		var thock := 0.0
 		var transient := 0.0
-		for k: float in [0.0, 0.28, 0.56]:
+		for k: float in [0.0, 0.35, 0.8]:
 			var dt: float = t - k
 			if dt >= 0.0:
-				body += 0.75 * sin(TAU * 82.0 * dt) * exp(-dt * 26.0)
-				transient += 0.5 * exp(-dt * 30.0)
-		out[i] = body + wood[i] * 0.8 * transient
-	return make_wav(normalize(out, 0.75), false)
+				body += 0.6 * sin(TAU * 82.0 * dt) * exp(-dt * 22.0)
+				thock += 0.55 * sin(TAU * 265.0 * dt) * exp(-dt * 42.0)
+				transient += 1.0 * exp(-dt * 55.0)
+		out[i] = body + thock + wood[i] * 0.9 * transient
+	return make_wav(normalize(out, 0.85), false)
 
 
 ## 脚步——柏油/石板路面

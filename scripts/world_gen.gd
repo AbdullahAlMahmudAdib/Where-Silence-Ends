@@ -646,43 +646,42 @@ func _build_special_house(house: Node3D, wh: Array) -> void:
 	special_lantern_light = lantern_light
 
 
-# ---------- 红灯笼户灯光联动（全巷断电全灭 / 院门打开复明）----------
+# ---------- 全村供电控制（全巷断电全灭 / 敲门后仅红灯笼户复明）----------
+## 断电时序（ambience._blackout_lights，玩家走到第二盏路灯时）：
+##   set_village_power(false)：全村房屋窗户全灭 + 所有门口/门廊灯断电 + 红灯笼灭。
+## 敲门时序（girl_reveal._lights_on）：
+##   红灯笼户窗户锁定稳定亮光（steady_level=1.7）+ 门口闪灯复活转稳定 +
+##   light_lantern_house()（仅红灯笼复明）——其他房屋保持停电黑暗，路灯永不复活。
 
-## 断电：红灯笼户全部灯光熄灭（窗户全灭 + 红灯笼灭 + 门口闪灯断电）。
-## 由 ambience._blackout_lights()（玩家走到第二盏路灯）触发；窗口 steady_level=0
-## 即锁定为灭，之后敲门（_lights_on）会再锁定为稳定亮光，状态可叠加。
-## （悬在墙外的门缝暖光平面已删除——门前不再有黄色平面。）
-func blackout_special_house_lights() -> void:
-	if special_house == null:
-		return
-	for c in special_house.get_children():
-		if c.get_script() == WindowGlowScript:
-			c.set("steady_level", 0.0)   # 窗户锁定为灭
-		elif c.get_script() == LightFlickerScript:
-			c.blackout()                  # 门口闪灯断电（已在 lights 数组，幂等）
+## 全村断电（powered=false）/恢复（powered=true，游戏流程中不调用恢复全村的函数）。
+## 每扇窗户的 StandardMaterial3D 都是独立创建的（不共享），steady_level 只影响
+## 自己的材质；挂 LightFlicker 的灯（路灯/门口闪灯）调用 blackout()（幂等）。
+func set_village_power(powered: bool) -> void:
+	for h in houses:
+		for c in h.get_children():
+			if c.get_script() == WindowGlowScript:
+				c.set("steady_level", -1.0 if powered else 0.0)
+			elif c.get_script() == LightFlickerScript:
+				if powered:
+					if c.has_method("revive"):
+						c.revive()
+				else:
+					c.blackout()
 	if special_lantern_mat != null:
-		special_lantern_mat.emission_energy_multiplier = 0.0
+		special_lantern_mat.emission_energy_multiplier = 1.6 if powered else 0.0
 	if special_lantern_light != null:
-		special_lantern_light.light_energy = 0.0
-	print("[World] 红灯笼户灯光熄灭（断电联动）")
+		special_lantern_light.light_energy = 0.55 if powered else 0.0
+	print("[World] 全村供电%s（%d 户窗户%s）" % ["恢复" if powered else "切断", houses.size(), "复明" if powered else "全灭"])
 
 
-## 院门完全打开：红灯笼户灯光复明（窗户恢复呼吸、红灯笼复明、门口闪灯复活）。
-## 由 girl_reveal_event 在 courtyard_gate_opened_signal 时调用；未断电时执行也无害（幂等）。
-func restore_special_house_lights() -> void:
-	if special_house == null:
-		return
-	for c in special_house.get_children():
-		if c.get_script() == WindowGlowScript:
-			c.set("steady_level", -1.0)   # 恢复呼吸/闪烁
-		elif c.get_script() == LightFlickerScript:
-			if c.has_method("revive"):
-				c.revive()                # 门口闪灯复活（继续闪烁）
+## 敲门后只点亮挂红灯笼的房屋：只操作该户明确节点列表（红灯笼材质+灯光），
+## 不遍历所有房屋、不点亮路灯。窗户与门口闪灯由 girl_reveal._lights_on 处理。
+func light_lantern_house() -> void:
 	if special_lantern_mat != null:
 		special_lantern_mat.emission_energy_multiplier = 1.6
 	if special_lantern_light != null:
 		special_lantern_light.light_energy = 0.55
-	print("[World] 红灯笼户灯光复明（院门打开联动）")
+	print("[World] 红灯笼复明（敲门后，仅红灯笼户）")
 
 
 ## 门前石板路（几块石板从门口铺到墙边）
