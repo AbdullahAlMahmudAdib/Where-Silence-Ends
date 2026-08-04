@@ -161,9 +161,9 @@ func _initialize() -> void:
 	await create_timer(0.3, true).timeout
 	_check("玩家已进入院内（x>3.15）", _player.global_position.x > 3.15, "x=%.2f" % _player.global_position.x)
 
-	# ---- 10 房屋正门仍关闭 ----
+	# ---- 10 房屋门洞无门板（程序化门框/门板已删，open 状态字段随之移除）----
 	var door: Node3D = world.get("special_door")
-	_check("房屋正门仍关闭（open=false）", door != null and not bool(door.get("open")))
+	_check("房屋门洞无门板（open 字段已删）", door != null and door.get("open") == null)
 
 	# ---- 开门后锁不再可交互 ----
 	_check("开门后锁无提示", _lock.get_prompt() == "", _lock.get_prompt())

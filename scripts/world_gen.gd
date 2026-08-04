@@ -48,7 +48,7 @@ var leaf_wind_mats: Array = []   # 叶片风动画材质（wind.gd 逐帧更新�
 var trees: Array = []            # 所有树节点（3D 树叶摩擦声源定位用）
 var wet_mats: Array = []         # 湿润材质注册表：[mat, kind, base_rough, base_albedo]（雷暴系统按 rain_wetness 调整）
 var special_house: Node3D        # 红灯笼那户人家（雷暴叙事引导定位用）
-var special_door: Node3D         # 该户门口木门（HouseDoorRoot，阵风微开）
+var special_door: Node3D         # 该户门洞锚点（HouseDoorRoot，贴前墙门洞前缘）
 var special_door_interact_area: Node3D  # 该户门口敲门交互区（HouseDoorInteractArea）
 var special_lantern: Node3D      # 该户红灯笼（雷暴中摇摆）
 var special_lantern_mat: StandardMaterial3D  # 红灯笼发光材质（断电/复明联动）
@@ -552,7 +552,7 @@ func _add_window_glows(house: Node3D, wh: Array, is_special: bool) -> void:
 			wi += 1
 
 
-# ---------- 特别的那户人家（红灯笼 + 可开木门 + 门口闪灯）----------
+# ---------- 特别的那户人家（红灯笼 + 门洞 + 门口闪灯）----------
 func _build_special_house(house: Node3D, wh: Array) -> void:
 	var w: float = wh[0]
 	var d: float = wh[1]
@@ -561,26 +561,27 @@ func _build_special_house(house: Node3D, wh: Array) -> void:
 	var roof_h := 2.0 + w * 0.09
 	var front := -d * 0.5
 
-	# 门口木门（HouseDoorRoot：E 永远不能直接开门；唯一交互是敲门交互区）
+	# 门洞锚点（HouseDoorRoot）：贴在 GLB 前墙门洞前缘。GLB（house_01.glb）
+	# 前墙比规格面（front）凸出 1.32m，程序化门框/门板已删除——门洞即"门"，
+	# 结局无开门动画；唯一交互是敲门交互区。
 	var door: StaticBody3D = DoorScript.new()
-	door.position = Vector3(front - 0.15, 0, 0)
+	door.position = Vector3(front - 1.32, 0, 0)
 	door.rotation.y = -PI / 2.0
 	door.build_door()
 	house.add_child(door)
 	special_door = door
 	special_house = house
 
-	# 敲门交互区（HouseDoorInteractArea）：挂在门根下、门板外侧约 0.2m、
-	# 覆盖整扇门中心区域（1.3×2.1×0.2，全门高不含门框边缘）。门板(±0.55m 宽、
-	# 0~2.13m 高)的任意可见部分都在其覆盖内；射线命中它先于门框/门板碰撞体
-	# （碰撞体在门板后方），门上的小装饰/门锁不会抢走交互。
+	# 敲门交互区（HouseDoorInteractArea）：贴在门洞前、覆盖整洞口
+	# （2.0×3.9×0.2，与洞口同宽同高）。射线命中洞口任意位置都解析到这里，
+	# 门洞内的碰撞/装饰不会抢走交互。
 	var area := DoorInteractAreaScript.new()
 	area.name = "HouseDoorInteractArea"
-	area.position = Vector3(0, 1.05, 0.2)   # 门板外侧 0.2m（局部 +z → 世界 -x 朝院内）
+	area.position = Vector3(0, 1.95, 0.18)   # 洞口外 0.18m（局部 +z → 世界 -x 朝玩家）
 	door.add_child(area)
 	var area_col := CollisionShape3D.new()
 	var area_shape := BoxShape3D.new()
-	area_shape.size = Vector3(1.3, 2.1, 0.2)
+	area_shape.size = Vector3(2.0, 3.9, 0.2)
 	area_col.shape = area_shape
 	area.add_child(area_col)
 	special_door_interact_area = area

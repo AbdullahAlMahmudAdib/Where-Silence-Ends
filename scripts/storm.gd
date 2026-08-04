@@ -42,7 +42,6 @@ var _rumble_in := 0.0              # 下一次独立远雷（无闪电）
 var _pre_rain_thunder := false     # 断电后的前兆远雷（先打雷再下雨，只响一次）
 var _next_thunder_close := false   # 下一次雷声是否近雷（首雷用）
 var _reassign_timer := 0.0
-var _door_nudged := false
 var _sway_phase := 0.0
 var _rain_material: StandardMaterial3D
 var stats := {"flashes": 0, "thunders": 0}   # 验证用统计
@@ -61,7 +60,6 @@ var _wet_mats: Array = []     # [mat, kind, base_rough, base_albedo]
 var _trees: Array = []
 var _houses: Array = []
 var _lantern: Node3D
-var _door: Node3D
 
 
 func setup(m: Node) -> void:
@@ -76,7 +74,6 @@ func setup(m: Node) -> void:
 		_trees = _world.get("trees")
 		_houses = _world.get("houses")
 		_lantern = _world.get("special_lantern")
-		_door = _world.get("special_door")
 
 
 func _ready() -> void:
@@ -289,16 +286,6 @@ func _process(delta: float) -> void:
 		_sway_phase += delta * (2.2 + g * 3.5)
 		_lantern.rotation.z = sin(_sway_phase) * 0.05 * (0.4 + g)
 		_lantern.rotation.x = sin(_sway_phase * 0.73) * 0.03 * (0.4 + g)
-
-	# 木门在一次强阵风中微微吹开（敲门剧情开始后不再碰门——最终演出期间
-	# 门必须保持完全关闭，直到台词真实播放完成才自动打开；GirlRevealEvent
-	# 侧亦把 nudged 置 true 双保险）
-	var gr_node: Node = main.get("girl_reveal") if main != null else null
-	var ending_knocked: bool = gr_node != null and bool(gr_node.get("door_knocked"))
-	if not _door_nudged and _door != null and _t > 6.0 and not ending_knocked:
-		if g > 0.72 or _t > 45.0:   # 强阵风触发，长时间没风则兜底
-			_door.nudge_open()
-			_door_nudged = true
 
 	# 后续随机闪电（8~22 秒间隔）
 	if _t >= _next_flash_in:

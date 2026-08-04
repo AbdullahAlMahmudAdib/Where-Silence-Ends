@@ -101,10 +101,10 @@ func _initialize() -> void:
 		print("GIRL FAIL B: 房屋灯光未正确亮起")
 		quit(1)
 		return
-	# 敲门后提示立即消失 + 门仍关着（E 无法开门）
-	print("GIRL B: 敲门后提示=\"%s\"（应空） 门轴旋转=%.1f°（应 0，门未打开）" % [area.get_prompt(), (door.get("_pivot") as Node3D).rotation_degrees.y])
-	if area.get_prompt() != "" or absf((door.get("_pivot") as Node3D).rotation_degrees.y) > 0.01:
-		print("GIRL FAIL B: 敲门后提示未消失或门已打开")
+	# 敲门后提示立即消失 + 门洞无门板（伪门已删，E 永远无法开门）
+	print("GIRL B: 敲门后提示=\"%s\"（应空） 门洞门轴节点=%s（应 null，伪门已删）" % [area.get_prompt(), door.get("_pivot")])
+	if area.get_prompt() != "" or door.get("_pivot") != null:
+		print("GIRL FAIL B: 敲门后提示未消失或门轴仍存在")
 		quit(1)
 		return
 
