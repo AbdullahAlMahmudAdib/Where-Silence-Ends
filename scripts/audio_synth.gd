@@ -39,6 +39,42 @@ static func make_stereo_wav(l: PackedFloat32Array, r: PackedFloat32Array, loop: 
 	return wav
 
 
+# ---------- 合成音频落盘缓存 ----------
+## 程序化合成是加载耗时大头（窗口模式实测 ~88s）。首次合成后把结果写入
+## user://audio_cache/，后续加载直接读盘（毫秒级），加载时长降到世界生成级别。
+## 缓存键 = 函数名 + 种子 + 版本：改音色参数时 bump AUDIO_CACHE_VERSION 使旧缓存失效。
+## 缓存命中跳过合成与让帧（无主线程占用）；缓存损坏时回退重新合成。
+
+const AUDIO_CACHE_VERSION := 1
+const AUDIO_CACHE_DIR := "user://audio_cache/"
+
+
+## 读取合成缓存；未命中/损坏返回 null（调用方回退合成）
+static func _load_cache(name: String, seed_val: int, loop: bool) -> AudioStreamWAV:
+	var p := AUDIO_CACHE_DIR + "%s_%d_v%d.wav" % [name, seed_val, AUDIO_CACHE_VERSION]
+	if not FileAccess.file_exists(p):
+		return null
+	var wav := AudioStreamWAV.load_from_file(p)
+	if wav == null:
+		push_warning("[AudioSynth] 缓存损坏，回退合成：%s" % p)
+		return null
+	# wav 文件不含 loop 元数据：按调用方需求恢复（loop_end 按格式换算为帧数）
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD if loop else AudioStreamWAV.LOOP_DISABLED
+	if loop:
+		wav.loop_begin = 0
+		wav.loop_end = wav.data.size() / (4 if wav.stereo else 2)
+	return wav
+
+
+## 保存合成结果到缓存（失败只告警，不阻断流程）
+static func _save_cache(name: String, seed_val: int, wav: AudioStreamWAV) -> void:
+	DirAccess.make_dir_recursive_absolute(AUDIO_CACHE_DIR)
+	var p := AUDIO_CACHE_DIR + "%s_%d_v%d.wav" % [name, seed_val, AUDIO_CACHE_VERSION]
+	var err := wav.save_to_wav(p)
+	if err != OK:
+		push_warning("[AudioSynth] 缓存写入失败（err=%d）：%s" % [err, p])
+
+
 ## 一阶低通滤波（就地处理）
 static func lowpass(data: PackedFloat32Array, cutoff: float) -> PackedFloat32Array:
 	var a := 1.0 - exp(-TAU * cutoff / float(SR))
@@ -171,25 +207,43 @@ static func _bandpass_chunked(data: PackedFloat32Array, low: float, high: float,
 
 ## 风——低频轰鸣层（闷响）
 static func wind_low(seed_val: int = 101, yield_cb: Callable = Callable()) -> AudioStreamWAV:
-	return make_wav(await _brown_chunked(SR * 8, seed_val, yield_cb), true)
+	var cached := _load_cache("wind_low", seed_val, true)
+	if cached != null:
+		return cached
+	var wav := make_wav(await _brown_chunked(SR * 8, seed_val, yield_cb), true)
+	_save_cache("wind_low", seed_val, wav)
+	return wav
 
 
 ## 风——中频呼啸层
 static func wind_mid(seed_val: int = 202, yield_cb: Callable = Callable()) -> AudioStreamWAV:
+	var cached := _load_cache("wind_mid", seed_val, true)
+	if cached != null:
+		return cached
 	var n := await _noise_chunked(SR * 6, seed_val, yield_cb)
 	await _lowpass_chunked(n, 850.0, yield_cb)
-	return make_wav(normalize(n, 0.5), true)
+	var wav := make_wav(normalize(n, 0.5), true)
+	_save_cache("wind_mid", seed_val, wav)
+	return wav
 
 
 ## 风——高频嘶嘶层（"嗖嗖"的气声）
 static func wind_hiss(seed_val: int = 303, yield_cb: Callable = Callable()) -> AudioStreamWAV:
+	var cached := _load_cache("wind_hiss", seed_val, true)
+	if cached != null:
+		return cached
 	var n := await _noise_chunked(SR * 5, seed_val, yield_cb)
 	await _bandpass_chunked(n, 900.0, 5200.0, yield_cb)
-	return make_wav(normalize(n, 0.35), true)
+	var wav := make_wav(normalize(n, 0.35), true)
+	_save_cache("wind_hiss", seed_val, wav)
+	return wav
 
 
 ## 树叶沙沙声（"梳梳"的细响）
 static func rustle(seed_val: int = 404, yield_cb: Callable = Callable()) -> AudioStreamWAV:
+	var cached := _load_cache("rustle", seed_val, true)
+	if cached != null:
+		return cached
 	var n := await _noise_chunked(SR * 8, seed_val, yield_cb)
 	await _bandpass_chunked(n, 2500.0, 6500.0, yield_cb)
 	# 阵发性包络：连续慢正弦（5.8Hz 平滑涌动）。
@@ -199,11 +253,16 @@ static func rustle(seed_val: int = 404, yield_cb: Callable = Callable()) -> Audi
 		n[i] *= mod * mod
 		if yield_cb.is_valid() and (i & 0x3FFF) == 0:
 			await yield_cb.call()
-	return make_wav(normalize(n, 0.3), true)
+	var wav := make_wav(normalize(n, 0.3), true)
+	_save_cache("rustle", seed_val, wav)
+	return wav
 
 
 ## 远处风声哨音（低频谐振，阵风来时）
 static func whistle_gust(seed_val: int = 505, yield_cb: Callable = Callable()) -> AudioStreamWAV:
+	var cached := _load_cache("whistle_gust", seed_val, false)
+	if cached != null:
+		return cached
 	var n := await _noise_chunked(SR * 7, seed_val, yield_cb)
 	await _bandpass_chunked(n, 380.0, 640.0, yield_cb)
 	for i in n.size():
@@ -212,7 +271,9 @@ static func whistle_gust(seed_val: int = 505, yield_cb: Callable = Callable()) -
 		n[i] *= env
 		if yield_cb.is_valid() and (i & 0x3FFF) == 0:
 			await yield_cb.call()
-	return make_wav(normalize(n, 0.5), false)
+	var wav := make_wav(normalize(n, 0.5), false)
+	_save_cache("whistle_gust", seed_val, wav)
+	return wav
 
 
 ## 路灯交流嗡鸣（50/100/150Hz，带慢抖）
@@ -378,6 +439,9 @@ static func footstep_grass(seed_val: int = 1001) -> AudioStreamWAV:
 
 ## 蟋蟀夜鸣（立体声环绕，8 秒循环）
 static func crickets(seed_val: int = 1102, yield_cb: Callable = Callable()) -> AudioStreamWAV:
+	var cached := _load_cache("crickets", seed_val, true)
+	if cached != null:
+		return cached
 	var n := SR * 8
 	var l := PackedFloat32Array()
 	var r := PackedFloat32Array()
@@ -406,7 +470,9 @@ static func crickets(seed_val: int = 1102, yield_cb: Callable = Callable()) -> A
 				r[i] += s * (0.5 + pan * 0.5)
 			if yield_cb.is_valid():
 				await yield_cb.call()
-	return make_stereo_wav(l, r, true)
+	var wav := make_stereo_wav(l, r, true)
+	_save_cache("crickets", seed_val, wav)
+	return wav
 
 
 ## 蝉鸣（真实感：无数只单蝉错开叠成的声墙）
@@ -415,6 +481,9 @@ static func crickets(seed_val: int = 1102, yield_cb: Callable = Callable()) -> A
 ## yield_cb：可选逐帧让出回调（加载分阶段用）。传入时每合成约 0.75s 音频
 ## 就 await 一次回调（调用方应 await 本函数；不传回调时同步完成，行为不变）。
 static func cicadas(seed_val: int = 1301, yield_cb: Callable = Callable()) -> AudioStreamWAV:
+	var cached := _load_cache("cicadas", seed_val, true)
+	if cached != null:
+		return cached
 	var dur := 10.0
 	var n := int(SR * dur)
 	var l := PackedFloat32Array()
@@ -488,11 +557,16 @@ static func cicadas(seed_val: int = 1301, yield_cb: Callable = Callable()) -> Au
 			chunk += 1
 			if yield_cb.is_valid() and (chunk & 0x3FFF) == 0:
 				await yield_cb.call()
-	return make_stereo_wav(l, r, true)
+	var wav := make_stereo_wav(l, r, true)
+	_save_cache("cicadas", seed_val, wav)
+	return wav
 
 
 ## 单只蝉鸣（近处 3D 音源用）：快速拉起 → 持续 2-4 秒 → 骤停，单声道
 static func cicada_call(seed_val: int = 1401, yield_cb: Callable = Callable()) -> AudioStreamWAV:
+	var cached := _load_cache("cicada_call", seed_val, false)
+	if cached != null:
+		return cached
 	var call_len := 2.0 + randf() * 2.0
 	var attack := 0.15 + randf() * 0.25
 	var n := int(call_len * SR)
@@ -545,13 +619,18 @@ static func cicada_call(seed_val: int = 1401, yield_cb: Callable = Callable()) -
 		out[k] = s
 		if yield_cb.is_valid() and (k & 0x3FFF) == 0:
 			await yield_cb.call()
-	return make_wav(normalize(out, 0.5), false)
+	var wav := make_wav(normalize(out, 0.5), false)
+	_save_cache("cicada_call", seed_val, wav)
+	return wav
 
 
 # ---------- 雷暴雨音效 ----------
 
 ## 暴雨底噪：立体声宽频雨幕（数千雨滴汇聚的嘶嘶声墙，带缓慢涌动）
 static func rain_heavy(seed_val: int = 1501, yield_cb: Callable = Callable()) -> AudioStreamWAV:
+	var cached := _load_cache("rain_heavy", seed_val, true)
+	if cached != null:
+		return cached
 	var dur := 8.0
 	var n := int(SR * dur)
 	var l := PackedFloat32Array()
@@ -571,11 +650,16 @@ static func rain_heavy(seed_val: int = 1501, yield_cb: Callable = Callable()) ->
 			cnt += 1
 			if yield_cb.is_valid() and (cnt & 0x3FFF) == 0:
 				await yield_cb.call()
-	return make_stereo_wav(l, r, true)
+	var wav := make_stereo_wav(l, r, true)
+	_save_cache("rain_heavy", seed_val, wav)
+	return wav
 
 
 ## 道路雨击：雨点砸在柏油/泥地上的"噼啪"高频冲击
 static func rain_road(seed_val: int = 1601, yield_cb: Callable = Callable()) -> AudioStreamWAV:
+	var cached := _load_cache("rain_road", seed_val, true)
+	if cached != null:
+		return cached
 	var dur := 6.0
 	var n := int(SR * dur)
 	var out := PackedFloat32Array()
@@ -603,11 +687,16 @@ static func rain_road(seed_val: int = 1601, yield_cb: Callable = Callable()) -> 
 		out[i] += nz[i] * 0.4
 		if yield_cb.is_valid() and (i & 0x3FFF) == 0:
 			await yield_cb.call()
-	return make_wav(normalize(out, 0.5), true)
+	var wav := make_wav(normalize(out, 0.5), true)
+	_save_cache("rain_road", seed_val, wav)
+	return wav
 
 
 ## 树冠雨声：雨打叶片的中频沙沙（更密、更软）
 static func rain_canopy(seed_val: int = 1701, yield_cb: Callable = Callable()) -> AudioStreamWAV:
+	var cached := _load_cache("rain_canopy", seed_val, true)
+	if cached != null:
+		return cached
 	var n := int(SR * 6)
 	var nz := await _noise_chunked(n, seed_val, yield_cb)
 	await _bandpass_chunked(nz, 700.0, 3800.0, yield_cb)
@@ -618,11 +707,16 @@ static func rain_canopy(seed_val: int = 1701, yield_cb: Callable = Callable()) -
 		nz[i] *= mod
 		if yield_cb.is_valid() and (i & 0x3FFF) == 0:
 			await yield_cb.call()
-	return make_wav(normalize(nz, 0.4), true)
+	var wav := make_wav(normalize(nz, 0.4), true)
+	_save_cache("rain_canopy", seed_val, wav)
+	return wav
 
 
 ## 屋檐/铁皮雨声：雨打瓦檐铁皮的清脆撞击 + 少量滴水
 static func rain_eaves(seed_val: int = 1801, yield_cb: Callable = Callable()) -> AudioStreamWAV:
+	var cached := _load_cache("rain_eaves", seed_val, true)
+	if cached != null:
+		return cached
 	var dur := 6.0
 	var n := int(SR * dur)
 	var out := PackedFloat32Array()
@@ -654,12 +748,17 @@ static func rain_eaves(seed_val: int = 1801, yield_cb: Callable = Callable()) ->
 		drops += 1
 		if yield_cb.is_valid() and (drops & 0x1F) == 0:
 			await yield_cb.call()
-	return make_wav(normalize(out, 0.5), true)
+	var wav := make_wav(normalize(out, 0.5), true)
+	_save_cache("rain_eaves", seed_val, wav)
+	return wav
 
 
 ## 雷声——近雷：短促低频冲击（"轰"）+ 较长滚雷，共约 5 秒。
 ## 关键：先归一化冲击主体，再把滚雷按目标 RMS 叠加（避免整体归一化把滚雷再次压没）。
 static func thunder_strike(seed_val: int = 1901, yield_cb: Callable = Callable()) -> AudioStreamWAV:
+	var cached := _load_cache("thunder_strike", seed_val, false)
+	if cached != null:
+		return cached
 	var dur := 5.0
 	var n := int(SR * dur)
 	var out := PackedFloat32Array()
@@ -729,11 +828,16 @@ static func thunder_strike(seed_val: int = 1901, yield_cb: Callable = Callable()
 		out[i] = clampf(out[i], -1.0, 1.0)
 		if yield_cb.is_valid() and (i & 0x3FFF) == 0:
 			await yield_cb.call()
-	return make_wav(out, false)
+	var wav := make_wav(out, false)
+	_save_cache("thunder_strike", seed_val, wav)
+	return wav
 
 
 ## 雷声——远雷：更长的滚雷（约 7 秒），无冲击爆音，按目标 RMS 直接缩放
 static func thunder_rumble(seed_val: int = 2001, yield_cb: Callable = Callable()) -> AudioStreamWAV:
+	var cached := _load_cache("thunder_rumble", seed_val, false)
+	if cached != null:
+		return cached
 	var dur := 7.0
 	var n := int(SR * dur)
 	var out := PackedFloat32Array()
@@ -773,7 +877,9 @@ static func thunder_rumble(seed_val: int = 2001, yield_cb: Callable = Callable()
 		out[i] = clampf(out[i], -1.0, 1.0)
 		if yield_cb.is_valid() and (i & 0x3FFF) == 0:
 			await yield_cb.call()
-	return make_wav(out, false)
+	var wav := make_wav(out, false)
+	_save_cache("thunder_rumble", seed_val, wav)
+	return wav
 
 
 ## 佛影低频空间共鸣：极轻、短促、难以明确辨认（不盖雷雨，无宗教旋律）
