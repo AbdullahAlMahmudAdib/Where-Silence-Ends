@@ -1,3 +1,7 @@
 # Normalize EOL for all files that Git considers text files.
 * text=auto eol=lf
+# Git LFS：仅 blend/ 下的 Blender 源工程大文件；已跟踪的 .glb/.wav 等普通资源继续由 Git 管理
+blend/**/*.blend filter=lfs diff=lfs merge=lfs -text
+blend/**/*.glb filter=lfs diff=lfs merge=lfs -text
+*.exr filter=lfs diff=lfs merge=lfs -text
 assets/buddha/naga_enthroned_buddha.glb filter=lfs diff=lfs merge=lfs -text

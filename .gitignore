@@ -2,9 +2,27 @@
 .godot/
 /android/
 
-# 本地素材包与 Blender 中间工程（不入库）
+# 本地素材包（不入库）：原始下载 ZIP、解压重复文件、未使用素材与来源不明/不可再分发内容
 downloads/
-blend/
 
 # Godot 导出产物（700MB+，不入库）
 build/
+
+# Blender 自动备份
+blend/**/*.blend1
+blend/**/*.blend2
+blend/**/autosave/
+blend/**/temp/
+
+# blend/ 源工程：仅提交最终实际使用的源工程（树最终版 / 花瓶碎裂），迭代草稿不提交
+blend/*.blend
+!blend/Tree_v004_sapling_leaves_v10.blend
+!blend/vase_shatter_v001.blend
+
+# 已被正式佛影模型取代的代理模型工作脚本（不提交）
+blend/buddha_proxy_view.py
+
+# blend/ 工作预览图、GLB 导出侧车贴图与 Godot 导入元数据（运行时不依赖）
+blend/**/*.png
+blend/**/*.jpg
+blend/**/*.import
