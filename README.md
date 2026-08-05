@@ -1,83 +1,100 @@
-# 乡间小巷
+**English** | [简体中文](README_CN.md)
 
-一条被月光和雾笼罩的乡间小路。左边一排树，右边人家房屋，
-路灯幽暗，风一阵一阵地吹，偶尔有灯忽然熄灭。
+# Country Lane
 
-## 故事
+> A short first-person psychological horror game set on a stormy rural Chinese lane.
 
-主角是一位父亲。他的年幼女儿曾进入树林为父亲采花，之后失踪，遗体始终没有被找到。
+- Version: v0.1.0 Demo
+- Engine: Godot 4.7
 
-雨夜里，父亲沿巷子寻找：路灯下的纸条引他拾起木棍、敲响路边的树，
-从叶子里取出钥匙，打开红灯笼人家的院门。最终，女儿的身影出现在那扇窗前——
-窗里传来她的声音："爸爸……""那些花，开得可红了。""你不是一直想见我吗？"
+## About
 
-## 运行
+The player walks along a rural Chinese lane through a heavy storm at night. Street lamps going out one by one, houses, woods, spatial sounds, and inexplicable events lead the protagonist toward a repressed memory.
 
-用 Godot 4.7 打开 `project.godot`，按 F5 运行。
-（本机已安装：`E:\Godot_v4.7.1-stable_mono_win64\`）
+## Features
 
-## 操作
+- A short first-person psychological horror experience
+- A rural Chinese lane on a stormy night
+- Dynamic rain, lightning, fog, and a lane-wide blackout event
+- Procedurally constructed road, houses, street lamps, and woods
+- Layered 3D spatial audio
+- Flashlight exploration
+- Light environmental puzzles
+- No combat, no chases, no complex inventory
+- Simplified Chinese and English support
+- The girl's voice lines remain in Chinese; English mode provides English subtitles
 
-| 按键 | 动作 |
-|---|---|
-| WASD | 移动 |
-| 鼠标 | 视角 |
-| Shift | 奔跑 |
-| F | 手电开关 |
-| E | 交互（开/关门、查看纸条、敲树、拾取、开锁） |
-| Esc | 暂停菜单（含返回标题、退出游戏） |
-| 方向键 / W / S + Enter | 主界面按钮选择 |
-| Esc | 主界面关闭设置/语言/退出确认面板 |
+## Download and Play
 
-## 主界面与设置
+Download the latest Windows build from [GitHub Releases](../../releases/latest).
 
-- 项目启动场景：`ui/main_menu.tscn`（独立主界面，不运行游戏世界）
-- 按钮：开始游戏 / 设置（主音量、环境音量、对白音量、字幕开关、显示模式）/
-  语言（地球图标：简体中文 / English）/ 退出游戏（含确认）
-- 双语本地化：`localization/game_text.csv`（zh_CN / en，TranslationServer + tr()）；
-  语言选择保存到 `user://settings.cfg`，启动自动应用，切换即时刷新；
-  女孩语音始终为中文录音，语言只影响文字
-- 设置持久化：`user://settings.cfg`（主界面与游戏共用一份；损坏自动回退默认值）
+1. Download the Windows ZIP archive.
+2. Extract the entire archive.
+3. Run `CountryLane.exe`.
+4. Do not launch the executable directly from inside the ZIP archive.
 
-## 内容
+## Controls
 
-- 220 米长的巷子：柏油路面 + 泥土路肩，两侧被树墙包围
-- 左侧整片树林（行道树列 + 深处树海）；右侧 7 户人家（窗户暖光、门廊灯、院前篱笆）
-- 其中一户是"特别"的：门口灯泡闪烁、房檐挂红灯笼、木门可推开（吱呀作响）、院墙带门锁
-- 12 盏路灯：2 盏坏灯（抽搐式明灭 + 交流嗡鸣）、1 盏彻底熄灭
-- 事件链：佛影 → 左侧"爸爸……"（女儿的声音）→ 花瓶飞入碎裂 → 血泊与纸条 →
-  木棍 → 敲树取钥匙 → 院门解锁打开 → 门口 [E] 敲门 → 房屋灯光亮起 →
-  窗前女儿剪影 + 最终三句台词
-- 最终阶段：院门打开后到门口敲门（[E] 敲门），房屋灯光亮起，女儿剪影（GirlSilhouette）出现在红灯笼户窗前，
-  逐句播放最终三句台词（final_girl_line1/2/3.ogg，与左侧呼唤为同一名女孩的声音），
-  屏幕下方显示统一字幕（"爸爸……""那些花，开得可红了。""你不是一直想见我吗？"，与语音严格同步），
-  一局一次，发出 girl_revealed 信号
-- 字幕系统：ui/subtitle_system.tscn（独立 CanvasLayer 层 2，高于交互提示、低于淡黑/制作名单/暂停菜单），
-  底部中央电影式字幕（无底板、描边+阴影、字号 34@1080p、最大宽 70%、底边距约 9%），
-  左侧童声与最终三句共用；暂停时字幕冻结，场景重载/制作名单时彻底清空
-- 制作名单：只在最终结局后播放（与主界面完全隔离；返回标题按钮切回主界面）
-- 程序化音效：三层风声 + 树叶沙沙 + 阵风哨音 + 蟋蟀夜鸣 + 分材质脚步声 +
-  门轴吱呀 + 灯管嗡鸣 + 钥匙/木棍/花瓶音效
-- 后期：ACES 色调映射、辉光、雾、暗角、电影颗粒、黑边
-- 独立主界面（雨幕着色器背景 + 菜单环境声）+ 暂停菜单（返回标题、退出游戏）
+| Action | Key |
+| --- | --- |
+| Move | W / A / S / D or Arrow Keys |
+| Sprint | Shift |
+| Look | Mouse |
+| Interact | E |
+| Flashlight | F |
+| Pause | Esc |
 
-## 制作名单
+## Languages
 
-- 导演 / 编剧 / 策划 / 测试：晓圣baby
-- 程序与技术实现 / 场景与美术 / 声音设计：Deepseek V4 Flash正式版
-- 使用工具：Godot 4.7、Blender
+- Simplified Chinese
+- English
+- The girl's voice lines are always in Chinese, even in English mode.
+- English mode provides English subtitles for the voice lines.
+- The menu, settings, interaction prompts, notes, subtitles, pause menu, and credits are fully localized.
 
-## 素材来源（均为 CC0 许可）
+## Running from Source
 
-- Kenney: City Kit Suburban / Nature Kit —— 房屋、树木、篱笆等模型
-- Poly Haven: asphalt_02 —— 路面贴图
-- 其余（风声、脚步、吱呀、嗡鸣、贴图、剪影）全部程序化生成，无外部依赖
-- 台词语音：edge-tts（zh-CN-XiaoyiNeural）生成，女儿童声（升调 + 放慢 + 轻低通），
-  生成脚本 `tools/make_girl_voices.sh`
+1. Clone or download this repository.
+2. Install Godot 4.7.
+3. Import `project.godot` through the Godot Project Manager.
+4. Wait for the initial resource import to finish.
+5. Run the project.
 
-## 技术备注
+Running the game does not require the DeepSeek API, the Anthropic API, Blender, or any online AI service.
 
-- 纯 GDScript，无 C# 依赖
-- 世界完全由 `scripts/world_gen.gd` 在运行时生成，方便继续扩展
-- 风、灯光闪烁、窗户暖光、落叶均为实时驱动
-- 验证：`tools/` 下 headless 测试脚本（`godot --headless --path <project> --script res://tools/<test>.gd`）
+## Technical Information
+
+- Engine: Godot 4.7
+- Language: GDScript
+- Renderer: Forward Plus
+- Platform: Windows (x86_64)
+- 3D Asset Workflow: Blender
+- Localization: Simplified Chinese / English
+- 3D spatial audio
+- Procedural environment construction
+- Dynamic rain, fog, lightning, and lighting events
+
+## Credits
+
+**Director / Writer / Designer / QA**  
+晓圣baby
+
+**Programming & Technical Implementation / Environment & Art / Sound Design**  
+Deepseek V4 Flash Official Release
+
+## AI-Assisted Development
+
+Country Lane also served as an experiment evaluating Deepseek V4 Flash Official Release in an end-to-end game-development workflow. Story direction, gameplay design, visual judgment, testing, scope control, and final decisions were handled by 晓圣baby. Deepseek V4 Flash Official Release contributed to programming, technical integration, environment and art implementation, and sound design.
+
+## Third-Party Assets and Licenses
+
+- **Kenney — Nature Kit 2.1** — trees, bushes, and other nature props — CC0 — <https://kenney.nl/assets/nature-kit>
+- **Kenney — City Kit Suburban 2.0** — houses, fences, and other suburban props — CC0 — <https://kenney.nl/assets/city-kit-suburban>
+- **Poly Haven textures** — e.g. asphalt_02 (road surface) and bark_brown_01 (tree bark) — CC0 — <https://polyhaven.com/>
+- **Girl's voice lines** — generated with Microsoft Edge TTS (zh-CN-XiaoyiNeural) via edge-tts, produced for this project
+
+Everything else — icons, most textures, sound effects, music, and the project icon — is created in-project, and no external fonts are bundled (the game uses system fonts).
+
+## License
+
+No license has been granted for reuse or redistribution unless explicitly stated otherwise.

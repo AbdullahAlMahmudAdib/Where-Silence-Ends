@@ -73,6 +73,8 @@ func _on_back_to_menu() -> void:
 		_menu.set("_transition_in_progress", false)
 		if _menu.has_method("_set_menu_input_enabled"):
 			_menu.call("_set_menu_input_enabled", true)
+		if _menu.has_method("_resume_menu_music"):
+			_menu.call("_resume_menu_music")   # 恢复主菜单背景音乐（淡入）
 	queue_free()
 
 

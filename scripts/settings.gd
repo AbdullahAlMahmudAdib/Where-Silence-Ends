@@ -20,6 +20,7 @@ const CFG_LOCALE_SECTION := "localization"
 const BUS_AMBIENT := "Ambient"
 const BUS_EFFECTS := "Effects"
 const BUS_DIALOGUE := "Dialogue"
+const BUS_MUSIC := "Music"   # 主界面背景音乐专用总线（由 Master 总控，无独立滑块）
 
 const DEFAULT_MASTER := 1.0      # 0dB：与现有项目实际平衡一致
 const DEFAULT_AMBIENCE := 1.0
@@ -70,7 +71,7 @@ func _ready() -> void:
 ## Dialogue 总线复制同一混响参数，保留最终三句的"室内传声感"，
 ## 且与效果声共用同一份音色处理。
 func ensure_buses() -> void:
-	for n in [BUS_AMBIENT, BUS_EFFECTS, "UI", BUS_DIALOGUE]:
+	for n in [BUS_AMBIENT, BUS_EFFECTS, "UI", BUS_DIALOGUE, BUS_MUSIC]:
 		if AudioServer.get_bus_index(n) == -1:
 			AudioServer.add_bus()
 			AudioServer.set_bus_name(AudioServer.bus_count - 1, n)
@@ -93,6 +94,10 @@ func ensure_buses() -> void:
 
 	var ui_idx := AudioServer.get_bus_index("UI")
 	AudioServer.set_bus_send(ui_idx, "Master")
+	# 音乐总线显式 send 到 Master：由 Master Volume 总控（与 UI 同模式，
+	# 避免 Godot 新增总线 send 为空时的隐式路径）
+	var music_idx := AudioServer.get_bus_index(BUS_MUSIC)
+	AudioServer.set_bus_send(music_idx, "Master")
 
 
 ## 把线性音量字段应用到对应总线（0 → 静音 -80dB，不把线性值当 dB 用）

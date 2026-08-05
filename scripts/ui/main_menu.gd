@@ -35,6 +35,19 @@ const MENU_ANCHOR_Y := 0.44   # 垂直中心：居中略偏上（0.5 = 正中）
 
 const AudioSynthScript := preload("res://scripts/audio_synth.gd")
 const GAME_SCENE := "res://main.tscn"
+## 主界面背景音乐（完全原创、程序化合成，生成脚本 tools/audio/generate_main_menu_theme.py）：
+## - D 羽调式暗色氛围：持续 pad + 稀疏旧琴键单音 + 极远金属泛音 + 空气噪声，
+##   60s 相位锁定无缝循环（WAV 首尾严格连续，非 Godot 端硬拼接）；
+## - 专属 Music Bus（Settings.BUS_MUSIC，Master 总控，无独立滑块）；
+## - 主界面出现后约 1.5s 淡入（黑幕淡出完成后），设置/语言/退出面板不中断音乐；
+## - 开始游戏约 1.2s 淡出后 stop；加载失败返回时由 _resume_menu_music 重新淡入；
+## - 音量 -20dB 藏在雨声后面（雨声 -34dB）：雨声仍是主界面主要空间氛围；
+##   2026-08-04 用户试听反馈"音乐稍微声音大点"，-24 → -20（+4dB）。
+const MUSIC_PATH := "res://assets/audio/music/main_menu_theme_v001.ogg"
+const MUSIC_VOLUME_DB := -20.0
+const MUSIC_FADE_IN_DELAY := 1.5   # 主界面出现后多久开始淡入（要求 1.5~2s）
+const MUSIC_FADE_IN_DUR := 2.0
+const MUSIC_FADE_OUT_DUR := 1.2    # 开始游戏淡出（要求 0.8~1.5s）
 const LANG_ICON := "res://localization/language_icon.svg"
 const LAMP_ICON := "res://localization/lamp_icon.svg"
 const BULB_ICON := "res://localization/bulb_icon.svg"   # 灯芯发光层（随闪烁调 modulate）
@@ -81,6 +94,10 @@ var _amb_thunder: AudioStreamPlayer
 var _thunder_timer: Timer
 var _click_player: AudioStreamPlayer
 
+var _music: AudioStreamPlayer      # 主界面背景音乐（仅本场景一份）
+var _music_tween: Tween            # 音乐音量 tween（淡入/淡出互斥，先 kill 再用）
+var _music_faded_out := false      # 已淡出标志：防返回后重复淡入/重复播放
+
 var _transition_in_progress := false   # 开始游戏过渡中：禁止重复点击
 var _quitting := false                 # 退出确认已触发：防重复退出
 
@@ -109,6 +126,13 @@ func _finish_ready() -> void:
 		_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE)
 	# 默认焦点："开始游戏"
 	(_menu_buttons[0] as Button).grab_focus()
+	# 主界面出现后约 1.5s 音乐淡入（黑幕淡出 0.8s 完成后音乐才渐强；延迟不阻塞主线程）。
+	# await 后防御：场景已释放 / 已淡出（期间点了开始游戏）则直接返回。
+	if _music != null:
+		await get_tree().create_timer(MUSIC_FADE_IN_DELAY, true).timeout
+		if not is_instance_valid(self) or _music == null or _music_faded_out:
+			return
+		_fade_in_music()
 	# —— 临时：水平居中调试输出（验收后删除）——
 	if _menu_column != null:
 		var viewport_center_x: float = get_viewport_rect().size.x * 0.5
@@ -215,6 +239,7 @@ func _build() -> void:
 	_build_quit_confirm()
 	_build_fade()
 	_build_ambience()
+	_build_music()
 	_build_click_sound()
 
 
@@ -949,6 +974,59 @@ func _fade_out_ambience(dur: float) -> void:
 			tw.tween_property(p, "volume_db", -60.0, dur)
 
 
+# ---------- 主界面背景音乐 ----------
+## 原创无缝循环背景音乐（见文件头 MUSIC_PATH 说明）。只在本场景播放一份：
+## 挂在主菜单节点下，场景卸载即随节点释放停止（游戏开始后绝无残留）。
+func _build_music() -> void:
+	var stream := load(MUSIC_PATH) as AudioStream
+	if stream == null:
+		push_warning("[MainMenu] 背景音乐资源缺失：" + MUSIC_PATH)
+		return
+	_music = AudioStreamPlayer.new()
+	_music.name = "MainMenuMusic"
+	_music.bus = Settings.BUS_MUSIC   # 专属 Music Bus，由 Master Volume 总控
+	stream.loop = true                # OGG 引擎侧循环（WAV 本身已无缝，双保险）
+	_music.stream = stream
+	_music.volume_db = -60.0          # 先静音：淡入由 _finish_ready 延迟驱动
+	add_child(_music)
+
+
+## 音乐淡入（主界面出现后约 1.5s 启动，2s 渐入目标音量）。
+## 用 scene tree timer 延迟：不阻塞主线程、不参与加载流程。
+func _fade_in_music() -> void:
+	if _music == null or _music_faded_out:
+		return
+	_music.play()
+	if _music_tween != null and _music_tween.is_valid():
+		_music_tween.kill()
+	_music_tween = create_tween()
+	_music_tween.tween_property(_music, "volume_db", MUSIC_VOLUME_DB, MUSIC_FADE_IN_DUR) \
+		.set_trans(Tween.TRANS_SINE)
+
+
+## 音乐平滑淡出（开始游戏过渡用）：完成后 stop，防止静音播放与循环回绕。
+func _fade_out_music(dur: float) -> void:
+	if _music == null or not _music.playing:
+		return
+	_music_faded_out = true
+	if _music_tween != null and _music_tween.is_valid():
+		_music_tween.kill()
+	_music_tween = create_tween()
+	_music_tween.tween_property(_music, "volume_db", -60.0, dur).set_trans(Tween.TRANS_SINE)
+	_music_tween.tween_callback(func():
+		if _music != null:
+			_music.stop())
+
+
+## 加载失败返回主菜单时恢复音乐（loading_screen._on_back_to_menu 调用）。
+## 重新淡入而非直接恢复音量，与首次进入体验一致。
+func _resume_menu_music() -> void:
+	if _music == null or _transition_in_progress:
+		return
+	_music_faded_out = false
+	_fade_in_music()
+
+
 # ---------- 点击音 ----------
 func _build_click_sound() -> void:
 	_click_player = AudioStreamPlayer.new()
@@ -971,8 +1049,9 @@ func _on_start_pressed() -> void:
 	_transition_in_progress = true
 	_play_click()
 	_set_menu_input_enabled(false)
-	# 环境声平滑停止；加载界面立即出现（覆盖本界面），后台加载游戏场景
+	# 环境声平滑停止；音乐约 1.2s 淡出后 stop；加载界面立即出现（覆盖本界面），后台加载游戏场景
 	_fade_out_ambience(0.5)
+	_fade_out_music(MUSIC_FADE_OUT_DUR)
 	_show_loading_screen()
 
 
