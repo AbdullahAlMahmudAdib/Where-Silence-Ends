@@ -120,14 +120,40 @@ func _initialize() -> void:
 	# 过渡中禁止重复点击（第二击无效）
 	_press(btn0)
 	print("MENU B: 过渡中按钮禁用=%s transition_in_progress=%s（应 true/true）" % [str(btn0.disabled), str(menu._transition_in_progress)])
-	var main_game: Node = await _wait_for_node("Main", 10.0)
+	# 加载界面立即出现（挂 root 下）
+	var ls: Node = null
+	var tls := 0.0
+	while tls < 3.0:
+		ls = get_root().get_node_or_null("LoadingScreen")
+		if ls != null:
+			break
+		await create_timer(0.05, true).timeout
+		tls += 0.05
+	if ls == null:
+		_failmsg("开始游戏后加载界面未出现")
+		return
+	# 后台加载 → main.tscn 实例化（仅一份）
+	var main_game: Node = await _wait_for_node("Main", 15.0)
 	if main_game == null:
 		_failmsg("开始游戏后 main.tscn 未加载")
 		return
-	if get_root().get_node_or_null("MainMenu") != null:
-		_failmsg("主界面未卸载")
+	if get_root().get_children().filter(func(c): return c.name == "Main").size() != 1:
+		_failmsg("main.tscn 重复加载（多个 Main 实例）")
 		return
-	await create_timer(1.0, true).timeout
+	# world_ready → 加载界面淡出卸载 + 主界面卸载
+	var tclean := 0.0
+	while tclean < 15.0:
+		if get_root().get_node_or_null("LoadingScreen") == null and get_root().get_node_or_null("MainMenu") == null:
+			break
+		await create_timer(0.05, true).timeout
+		tclean += 0.05
+	if get_root().get_node_or_null("MainMenu") != null:
+		_failmsg("主界面未在加载完成后卸载")
+		return
+	if get_root().get_node_or_null("LoadingScreen") != null:
+		_failmsg("加载界面未在完成后卸载")
+		return
+	await create_timer(0.5, true).timeout
 	# 新一局：玩家可直接输入；无名单；字幕清空且开关跟随 Settings
 	var ui: Node = main_game.get("ui")
 	var ss: Node = main_game.get("subtitle_system")
@@ -143,7 +169,7 @@ func _initialize() -> void:
 	if bool(ss.subtitles_enabled) != bool(S.get("subtitles_enabled")):
 		_failmsg("字幕开关未跟随 Settings")
 		return
-	print("MENU B: 游戏加载一次、新局直接开始、无名单残留、字幕清空 PASS")
+	print("MENU B: 加载界面 → 游戏加载一次、新局直接开始、无名单残留、字幕清空 PASS")
 
 	# ============ 测试 C：设置 ============
 	menu = await _goto(menu_scene)

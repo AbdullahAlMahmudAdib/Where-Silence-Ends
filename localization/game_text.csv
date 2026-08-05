@@ -1,5 +1,5 @@
 keys,zh_CN,en
-TITLE_GAME,《乡间小巷》,Country Lane
+TITLE_GAME,乡间小巷,Country Lane
 MENU_START,开始游戏,Start Game
 MENU_SETTINGS,设置,Settings
 MENU_QUIT,退出游戏,Quit
@@ -57,3 +57,7 @@ CREDITS_ROLE_PROGRAM,程序与技术实现 / 场景与美术 / 声音设计,Prog
 CREDITS_NAME_PROGRAM,Deepseek V4 Flash正式版,Deepseek V4 Flash Official Release
 CREDITS_TOOLS,使用工具,Tools
 CREDITS_THANKS,感谢游玩,Thank You for Playing
+LOADING_TITLE,正在进入小巷……,Entering the lane...
+LOADING_PREPARING,正在准备场景……,Preparing the scene...
+LOADING_FAILED,加载失败，请重试或返回主菜单。,Loading failed. Please retry or return to the menu.
+LOADING_BACK_MENU,返回主菜单,Back to Menu

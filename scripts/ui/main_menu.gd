@@ -108,6 +108,7 @@ func _finish_ready() -> void:
 func _refresh_texts(_locale: String = "") -> void:
 	if _title_label != null:
 		_title_label.text = tr("TITLE_GAME")
+		_apply_title_font()   # 字号随语言切换（中文 156 / 英文 92）
 	for i in _menu_buttons.size():
 		var b := _menu_buttons[i] as Button
 		if b == _lang_button:
@@ -159,6 +160,16 @@ func _font(variants: Array, size: int, spacing: int = 0) -> FontVariation:
 	fv.spacing_glyph = spacing
 	fv.variation_embolden = 0.0
 	return fv
+
+
+## 标题字体应用：字号随语言——中文 156 号（104 的 1.5 倍；曾按用户要求放大 3 倍到 312，
+## 用户目检后缩半）、英文 92 号（按 185/312 同比例）≈ 全宽 680px / 半宽 700px，均不溢出。
+## 关键：FontVariation 不带字号，必须同时覆写 font_size 主题常量——原代码只设字体没设字号，
+## 标题（以及菜单全部文字）实际一直以默认 16px 渲染，本次修复标题并注明根因。
+func _apply_title_font() -> void:
+	var size := 156 if Settings.locale == "zh_CN" else 92
+	_title_label.add_theme_font_override("font", _font(FONT_TITLE, size, size * 16 / 104))
+	_title_label.add_theme_font_size_override("font_size", size)
 
 
 func _make_label(text: String, font: FontVariation, color: Color) -> Label:
@@ -276,11 +287,11 @@ func _build_title_and_buttons() -> void:
 	_title_label.name = "TitleLabel"
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER   # 标题文字中心 = 列中心
 	_title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_title_label.add_theme_font_override("font", _font(FONT_TITLE, 104, 16))
+	_apply_title_font()   # 字体+字号随语言（中文 156 / 英文 92，见 _apply_title_font）
 	_title_label.add_theme_color_override("font_color", Color(0.86, 0.82, 0.74))
 	_title_label.add_theme_color_override("shadow_color", Color(0.0, 0.0, 0.0, 0.75))
-	_title_label.add_theme_constant_override("shadow_offset_y", 5)
-	_title_label.custom_minimum_size = Vector2(0, 170)   # 宽度随文字自适应（中英长度不同不撑歪）
+	_title_label.add_theme_constant_override("shadow_offset_y", 8)
+	_title_label.custom_minimum_size = Vector2(0, 170)   # 156 号字行高：防跨语言切换布局抖动；宽度随文字自适应
 	_title_label.modulate.a = 0.0
 	content.add_child(_title_label)
 	# 启动淡入（约 0.5~1s 内）
@@ -314,14 +325,25 @@ func _build_title_and_buttons() -> void:
 	_menu_buttons.append(settings_btn)
 
 	# 地球语言按钮：固定 48×48 小方钮，垂直居中于设置行，风格与主按钮一致（不显示当前语言）
+	# 图标用居中 TextureRect 子节点绘制：Button 自带 icon 在"无文字纯图标"下按左缘绘制、
+	# alignment 与 icon_max_width 均不生效（Godot 4.7 像素实测），TextureRect 由布局系统保证居中。
+	# 鼠标穿透 + 悬停/按下调亮，等效原 icon_normal/hover/pressed 三色。
 	_lang_button = _menu_button(48, 48)
 	_lang_button.name = "LanguageGlobeButton"
 	_lang_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_lang_button.icon = load(LANG_ICON)
-	_lang_button.add_theme_constant_override("icon_max_width", 24)
-	_lang_button.add_theme_color_override("icon_normal_color", Color(0.72, 0.70, 0.66))
-	_lang_button.add_theme_color_override("icon_hover_color", Color(0.95, 0.90, 0.80))
-	_lang_button.add_theme_color_override("icon_pressed_color", Color(0.98, 0.94, 0.86))
+	var globe := TextureRect.new()
+	globe.name = "GlobeIcon"
+	globe.texture = load(LANG_ICON)
+	globe.set_anchors_preset(Control.PRESET_FULL_RECT)
+	globe.expand_mode = TextureRect.EXPAND_IGNORE_SIZE   # 纹理 32×32 原尺寸绘制
+	globe.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	globe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	globe.modulate = Color(0.72, 0.70, 0.66)
+	_lang_button.add_child(globe)
+	_lang_button.mouse_entered.connect(func() -> void: globe.modulate = Color(0.95, 0.90, 0.80))
+	_lang_button.mouse_exited.connect(func() -> void: globe.modulate = Color(0.72, 0.70, 0.66))
+	_lang_button.button_down.connect(func() -> void: globe.modulate = Color(0.98, 0.94, 0.86))
+	_lang_button.button_up.connect(func() -> void: globe.modulate = Color(0.95, 0.90, 0.80))
 	_lang_button.pressed.connect(_on_language_pressed)
 	_lang_button.tooltip_text = tr("MENU_LANGUAGE")
 	settings_row.add_child(_lang_button)
@@ -782,18 +804,19 @@ func _build_fade() -> void:
 
 # ---------- 菜单环境声（远处雨 + 极轻风 + 偶发远雷，各仅一份） ----------
 func _build_ambience() -> void:
+	# 注：rain_eaves/wind_low/thunder_rumble 含 await（yield_cb 为空时同步完成）
 	_amb_rain = AudioStreamPlayer.new()
 	_amb_rain.name = "MenuRain"
 	_amb_rain.bus = "Ambient"
-	_amb_rain.stream = AudioSynthScript.rain_eaves()   # 远处屋檐细雨
-	_amb_rain.volume_db = -34.0                        # 明显低于游戏内暴雨（约 -22~-10dB）
+	_amb_rain.stream = await AudioSynthScript.rain_eaves()   # 远处屋檐细雨
+	_amb_rain.volume_db = -34.0                              # 明显低于游戏内暴雨（约 -22~-10dB）
 	add_child(_amb_rain)
 	_amb_rain.play()
 
 	_amb_wind = AudioStreamPlayer.new()
 	_amb_wind.name = "MenuWind"
 	_amb_wind.bus = "Ambient"
-	_amb_wind.stream = AudioSynthScript.wind_low()     # 极轻低风
+	_amb_wind.stream = await AudioSynthScript.wind_low()     # 极轻低风
 	_amb_wind.volume_db = -44.0
 	add_child(_amb_wind)
 	_amb_wind.play()
@@ -801,7 +824,7 @@ func _build_ambience() -> void:
 	_amb_thunder = AudioStreamPlayer.new()
 	_amb_thunder.name = "MenuThunder"
 	_amb_thunder.bus = "Ambient"
-	_amb_thunder.stream = AudioSynthScript.thunder_rumble()   # 低沉远雷（7s，非近雷）
+	_amb_thunder.stream = await AudioSynthScript.thunder_rumble()   # 低沉远雷（7s，非近雷）
 	_amb_thunder.volume_db = -52.0
 	add_child(_amb_thunder)
 
@@ -851,21 +874,23 @@ func _on_start_pressed() -> void:
 	_transition_in_progress = true
 	_play_click()
 	_set_menu_input_enabled(false)
-	# 环境声平滑停止 + 淡黑（约 0.6s）→ 加载正式游戏场景
+	# 环境声平滑停止；加载界面立即出现（覆盖本界面），后台加载游戏场景
 	_fade_out_ambience(0.5)
-	var tw := create_tween()
-	tw.tween_property(_fade, "color:a", 1.0, 0.6).set_trans(Tween.TRANS_SINE)
-	await tw.finished
-	_start_new_game()
+	_show_loading_screen()
 
 
-## 加载正式游戏场景（全新实例：所有一次性剧情状态/字幕/暂停/名单均为新局默认）
-func _start_new_game() -> void:
-	var err := get_tree().change_scene_to_file(GAME_SCENE)
-	if err != OK:
-		push_error("[MainMenu] 加载游戏场景失败：%s" % GAME_SCENE)
+## 显示加载界面并启动后台加载（加载界面挂在 root 下，不随主菜单卸载；
+## 完成后由加载界面淡出 → 切换当前场景 → 卸载本主菜单）。
+func _show_loading_screen() -> void:
+	var packed := load("res://ui/loading_screen.tscn") as PackedScene
+	if packed == null:
+		push_error("[MainMenu] 加载界面场景缺失")
 		_transition_in_progress = false
 		_set_menu_input_enabled(true)
+		return
+	var ls := packed.instantiate()
+	get_tree().root.add_child(ls)
+	ls.start_load(GAME_SCENE, self)
 
 
 func _set_menu_input_enabled(v: bool) -> void:

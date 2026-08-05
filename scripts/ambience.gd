@@ -23,24 +23,69 @@ var _trigger2_done := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE  # 暂停菜单时环境声（蟋蟀/蝉）一并停止
+	if get_meta("staged_build", false):
+		_build_staged()   # 加载流程：逐流让帧（_ready 变为协程）
+		return
+	_build_all()
 
+
+## 同步路径：与旧版完全一致（一条龙创建全部声音）
+func _build_all() -> void:
+	_build_crickets()
+	_build_cicadas()
+	_build_cicada_call()
+	_build_creak()
+	_build_timers()
+
+
+## 分阶段路径：每构建一个音源让出一帧；合成函数内部也按块让帧
+func _build_staged() -> void:
+	_build_crickets(_synth_cb())
+	await get_tree().process_frame
+	_build_cicadas(_synth_cb())
+	await get_tree().process_frame
+	_build_cicada_call(_synth_cb())
+	await get_tree().process_frame
+	_build_creak()
+	await get_tree().process_frame
+	_build_timers()
+	set_meta("staged_build_done", true)   # 主场景等待此标记后才发出 world_ready
+
+
+## 合成让帧回调：分阶段构建时逐块让帧（不传则同步完成）。
+## 注意：用绑定方法而非 lambda——lambda 协程跨帧存活在引擎卸载时会崩溃（4.7 mono）。
+func _synth_cb() -> Callable:
+	return _frame.bind()
+
+
+func _frame() -> void:
+	await get_tree().process_frame
+
+
+## 注：crickets/cicadas/cicada_call 含 await（yield_cb 为空时同步完成），
+## 调用方须 await 以取返回值。
+func _build_crickets(yield_cb: Callable = Callable()) -> void:
 	_crickets = AudioStreamPlayer.new()
 	_crickets.bus = BUS
-	_crickets.stream = AudioSynthScript.crickets()
+	_crickets.stream = await AudioSynthScript.crickets(1102, yield_cb)
 	_crickets.volume_db = -27.0
 	add_child(_crickets)
 	_crickets.play()
 
-	# 远处蝉群底噪：低音量、连绵不断的声墙
+
+## 远处蝉群底噪：低音量、连绵不断的声墙。
+func _build_cicadas(yield_cb: Callable = Callable()) -> void:
 	_cicadas = AudioStreamPlayer.new()
 	_cicadas.bus = BUS
-	_cicadas.stream = AudioSynthScript.cicadas()
+	_cicadas.stream = await AudioSynthScript.cicadas(1301, yield_cb)
 	_cicadas.volume_db = -30.0
 	add_child(_cicadas)
 	_cicadas.play()
 
+
+func _build_cicada_call(yield_cb: Callable = Callable()) -> void:
 	# 近处 3D 蝉声池：随机在玩家周围出现单只鸣叫（距离/方向/强弱不同）
-	_cicada_call = AudioSynthScript.cicada_call()
+	_cicada_call = await AudioSynthScript.cicada_call(1401, yield_cb)
 	for i in 3:
 		var p3 := AudioStreamPlayer3D.new()
 		p3.bus = BUS
@@ -50,18 +95,23 @@ func _ready() -> void:
 		p3.volume_db = -80.0
 		add_child(p3)
 		_cicada_near.append(p3)
-	_cicada_timer = Timer.new()
-	_cicada_timer.wait_time = 5.0
-	_cicada_timer.timeout.connect(_on_cicada_tick)
-	add_child(_cicada_timer)
-	_cicada_timer.start()
 
+
+func _build_creak() -> void:
 	_creak_far = AudioStreamPlayer3D.new()
 	_creak_far.bus = "Effects"
 	_creak_far.stream = AudioSynthScript.door_creak_open()
 	_creak_far.max_distance = 40.0
 	_creak_far.unit_size = 6.0
 	add_child(_creak_far)
+
+
+func _build_timers() -> void:
+	_cicada_timer = Timer.new()
+	_cicada_timer.wait_time = 5.0
+	_cicada_timer.timeout.connect(_on_cicada_tick)
+	add_child(_cicada_timer)
+	_cicada_timer.start()
 
 	_timer = Timer.new()
 	_timer.wait_time = 14.0

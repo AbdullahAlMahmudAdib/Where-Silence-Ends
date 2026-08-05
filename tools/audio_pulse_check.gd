@@ -26,6 +26,6 @@ func _write_wav(path: String, wav: AudioStreamWAV) -> void:
 	print("WAV WRITTEN " + path)
 
 func _initialize() -> void:
-	_write_wav("res://tools/canopy_fixed.wav", Synth.rain_canopy())
-	_write_wav("res://tools/rustle_fixed.wav", Synth.rustle())
+	_write_wav("res://tools/canopy_fixed.wav", await Synth.rain_canopy())
+	_write_wav("res://tools/rustle_fixed.wav", await Synth.rustle())
 	quit(0)

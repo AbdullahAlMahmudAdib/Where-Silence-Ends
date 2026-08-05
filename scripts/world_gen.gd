@@ -78,6 +78,62 @@ func build() -> void:
 	add_child(leaves)
 
 
+## 把带起止参数的子构建器包装成无参阶段闭包（参数在创建时按值捕获）
+func _stage_chunk(fn: Callable, r0: int, r1: int) -> Callable:
+	return func(): fn.call(r0, r1)
+
+
+## 分阶段构建（加载流程用）：与 build() 生成内容完全相同、随机序列逐项一致，
+## 但按阶段切块返回；main.gd 每阶段执行后让出一帧并汇报进度。
+## 返回的 Callable 数组按顺序执行后即完成全部世界生成（含月亮/叶片系统）。
+func build_stages() -> Array:
+	var st: Array = []
+	var forest := func(r0: int, r1: int): _build_left_forest(r0, r1)
+	var wall := func(r0: int, r1: int): _build_right_tree_wall(r0, r1)
+	var houses_fn := func(r0: int, r1: int): _build_houses(r0, r1)
+	var lamps := func(r0: int, r1: int): _build_streetlights(r0, r1)
+	var scatter_fn := func(r0: int, r1: int): _build_scatter(r0, r1)
+	var grass_fn := func(r0: int, r1: int): _build_left_grass(r0, r1)
+	st.append(func(): _build_ground())
+	st.append(func(): _build_road())
+	# 行道树（约 12 棵，独立一阶段；GLB 由加载界面预载）
+	st.append(func(): _build_roadside_trees())
+	# 左侧树林：300 棵分 12 块（每块 25 棵，约一帧）
+	for c in [[0, 25], [25, 50], [50, 75], [75, 100], [100, 125], [125, 150],
+			[150, 175], [175, 200], [200, 225], [225, 250], [250, 275], [275, 300]]:
+		st.append(_stage_chunk(forest, c[0], c[1]))
+	# 右侧树墙 40 棵分 2 块 + 地平线林带 24 棵
+	st.append(_stage_chunk(wall, 0, 20))
+	st.append(_stage_chunk(wall, 20, 40))
+	st.append(func(): _build_horizon_trees())
+	# 房屋：7 户逐户一阶段（GLB 已预载）
+	for i in 7:
+		st.append(_stage_chunk(houses_fn, i, i + 1))
+	st.append(func(): _build_boundary_walls())
+	st.append(func(): _build_courtyard_gate())
+	# 路灯：14 盏分 5 块
+	for c in [[0, 3], [3, 6], [6, 9], [9, 12], [12, 14]]:
+		st.append(_stage_chunk(lamps, c[0], c[1]))
+	st.append(func(): _build_puzzle_tree())
+	# 散落杂物：58 项分 6 块
+	for c in [[0, 10], [10, 20], [20, 30], [30, 40], [40, 50], [50, 58]]:
+		st.append(_stage_chunk(scatter_fn, c[0], c[1]))
+	# 左侧树林地面细节：335 项分 14 块
+	for c in [[0, 25], [25, 50], [50, 75], [75, 100], [100, 125], [125, 150],
+			[150, 175], [175, 200], [200, 225], [225, 250], [250, 275],
+			[275, 300], [300, 320], [320, 335]]:
+		st.append(_stage_chunk(grass_fn, c[0], c[1]))
+	st.append(func(): _build_world_boundaries())
+	st.append(func(): _build_moon_and_leaves())
+	return st
+
+
+func _build_moon_and_leaves() -> void:
+	_build_moon()
+	var leaves: Node3D = LeafSystemScript.new()
+	add_child(leaves)
+
+
 ## 敲树互动专用树：固定生成在第二盏灯（lamp_index=3, z=59）正对面的墙边——
 ## 灯在右侧（x=3.05），树在左侧墙外（x=-5.2），z 与灯对齐；树冠伸到墙边，
 ## 玩家在墙内可敲到低枝。puzzle_key_tree 唯一标识（不依赖随机树）。
@@ -309,7 +365,15 @@ func _build_road() -> void:
 
 # ---------- 树：左侧一片树林 + 右侧树墙 + 地平线林带（Blender 写实 GLB）----------
 func _build_trees() -> void:
-	# 行道树：紧贴路肩的一排大树（范围收在石墙之内）
+	_build_roadside_trees()
+	_build_left_forest(0, 300)
+	_build_right_tree_wall(0, 40)
+	_build_horizon_trees()
+
+
+## 行道树：紧贴路肩的一排大树（范围收在石墙之内）。
+## 整排独立一阶段（约 12 棵；顺序与随机序列与 build() 一致）。
+func _build_roadside_trees() -> void:
 	var z := -LANE_LEN * 0.5 + 3.0
 	var i := 0
 	while z < LANE_LEN * 0.5 - 4.0:
@@ -322,21 +386,20 @@ func _build_trees() -> void:
 		i += 1
 		z += randf_range(3.6, 5.2)  # 加密：树与树之间不留能钻过去的缝
 
-	# 左侧：整片树林，从行道树后铺到雾深处（靠路边密、深处渐疏）
-	_build_left_forest()
 
-	# 右侧深处的树墙（避开放大的房屋区）
-	var n := 0
-	while n < 40:
+## 右侧深处的树墙（避开放大的房屋区），支持按棵范围分块
+func _build_right_tree_wall(n0: int, n1: int) -> void:
+	for n in range(n0, n1):
 		var h := randf_range(13.0, 24.0)
 		var t: Node3D = _make_tree(h, randi() % 3)
 		var dx: float = 30.0 + randf_range(0.0, 22.0)
 		t.position = Vector3(dx, 0, randf_range(-LANE_LEN * 0.55, LANE_LEN * 0.55))
 		t.rotation.y = randf() * TAU
 		add_child(t)
-		n += 1
 
-	# 更远处的地平线林带（巨大剪影，隐入雾中）
+
+## 更远处的地平线林带（巨大剪影，隐入雾中），独立一阶段
+func _build_horizon_trees() -> void:
 	for k in 24:
 		var t: Node3D = _make_tree(randf_range(20.0, 40.0), randi() % 3)
 		var side := 1.0 if randf() < 0.5 else -1.0
@@ -345,9 +408,10 @@ func _build_trees() -> void:
 
 
 ## 左侧树林：从墙后整片铺开，密度随深度衰减（路边最密）；
-## 以阔叶冠层大树为主，混入松树与老树，树型随机旋转
-func _build_left_forest() -> void:
-	for k in 300:
+## 以阔叶冠层大树为主，混入松树与老树，树型随机旋转。
+## k0/k1：按棵范围（分阶段用，与 build() 的完整范围随机序列一致）。
+func _build_left_forest(k0: int, k1: int) -> void:
+	for k in range(k0, k1):
 		var x := -8.0 - pow(randf(), 1.6) * 110.0  # 越深越稀疏
 		var z := randf_range(-LANE_LEN * 0.55, LANE_LEN * 0.55)
 		var roll := randf()
@@ -511,10 +575,10 @@ func _add_trunk_collider(pos: Vector3, r: float) -> void:
 
 
 # ---------- 右侧房屋：Blender 生成的中国农村民居 GLB ----------
-func _build_houses() -> void:
+func _build_houses(i0: int = 0, i1: int = 7) -> void:
 	var house_zs := [-86.0, -58.0, -30.0, -2.0, 26.0, 54.0, 82.0]
 	var special_idx := 3  # 中间那户是最"特别"的
-	for idx in house_zs.size():
+	for idx in range(i0, i1):
 		var hz: float = house_zs[idx]
 		var is_special := idx == special_idx
 		var hidx := 1 if is_special else randi() % HOUSE_GLBS.size()  # 特别户固定用两层青砖
@@ -754,9 +818,9 @@ func _build_fence(hz: float, w: float) -> void:
 
 
 # ---------- 路灯 ----------
-func _build_streetlights() -> void:
+func _build_streetlights(i0: int = 0, i1: int = 14) -> void:
 	var n := int(LANE_LEN / LAMP_SPACING) + 1
-	for i in n:
+	for i in range(i0, i1):
 		var z := LANE_LEN * 0.5 - i * LAMP_SPACING
 		var side := -1.0 if i % 2 == 0 else 1.0
 		var broken := i == 4 or i == 9
@@ -898,39 +962,48 @@ func _in_gate_clear(p: Vector3) -> bool:
 	return GATE_CLEAR_RECT.has_point(Vector2(p.x, p.z))
 
 
-func _build_scatter() -> void:
-	for i in 26:
+func _build_scatter(k0: int = 0, k1: int = 58) -> void:
+	for k in range(k0, k1):
+		_scatter_item(k)
+
+
+## 散落杂物第 k 项（0-25 石块 / 26-41 草丛 / 42-48 树桩 / 49-53 横木 /
+## 54-55 干草堆 / 56 石井 / 57 石磨）。随机序列与整体生成完全一致。
+func _scatter_item(k: int) -> void:
+	if k < 26:
 		var side := 1.0 if randf() < 0.5 else -1.0
 		var p := Vector3(side * randf_range(3.4, 20.0), 0, randf_range(-104.0, 104.0))
 		if _in_gate_clear(p):
-			continue   # 红灯笼房子区块：不生成
+			return   # 红灯笼房子区块：不生成
 		_make_rock(p, randf_range(0.35, 1.1))
-	for i in 16:
+	elif k < 42:
 		var side := 1.0 if randf() < 0.5 else -1.0
 		var p := Vector3(side * randf_range(3.2, 12.0), 0, randf_range(-104.0, 104.0))
 		if _in_gate_clear(p):
-			continue   # 红灯笼房子区块：不生成
+			return   # 红灯笼房子区块：不生成
 		_make_grass_clump(p, randf_range(0.8, 1.6))
-	for i in 7:
+	elif k < 49:
 		var p := Vector3(randf_range(-20.0, 20.0), 0, randf_range(-100.0, 100.0))
 		if _in_gate_clear(p):
-			continue   # 红灯笼房子区块：不生成
+			return   # 红灯笼房子区块：不生成
 		_make_stump(p)
-	for i in 5:
+	elif k < 54:
 		var p := Vector3(randf_range(-18.0, 18.0), 0, randf_range(-100.0, 100.0))
 		if _in_gate_clear(p):
-			continue   # 红灯笼房子区块：不生成
+			return   # 红灯笼房子区块：不生成
 		_make_log(p)
-	for i in 2:
-		var p := Vector3(4.5 + i * 14.0, 0, -18.0 + i * 47.0)
+	elif k < 56:
+		var p := Vector3(4.5 + (k - 54) * 14.0, 0, -18.0 + (k - 54) * 47.0)
 		if _in_gate_clear(p):
-			continue   # 红灯笼房子区块：不生成
+			return   # 红灯笼房子区块：不生成
 		_make_haystack(p, randf_range(0.9, 1.3))
-	# 石井（右侧墙边，村里常见的）
-	if not _in_gate_clear(Vector3(3.4, 0, 12.0)):
-		_build_well(Vector3(3.4, 0, 12.0))
-	# 石磨（左侧墙边）
-	_build_millstone(Vector3(-3.4, 0, -58.0))
+	elif k == 56:
+		# 石井（右侧墙边，村里常见的）
+		if not _in_gate_clear(Vector3(3.4, 0, 12.0)):
+			_build_well(Vector3(3.4, 0, 12.0))
+	else:
+		# 石磨（左侧墙边）
+		_build_millstone(Vector3(-3.4, 0, -58.0))
 
 
 ## 石块：不规则盒子 + 圆石混合堆叠
@@ -993,9 +1066,17 @@ func _make_grass_clump(pos: Vector3, s: float) -> void:
 
 ## 左侧树林地面：落叶层 + 泥土色块 + 高草丛 + 常规草 + 断枝 + 灌木 + 石块
 ## （野外树林地面 = 枯叶层/裸土/草丛/落枝/低矮灌丛/碎石，靠路密、深处渐疏）
-func _build_left_grass() -> void:
-	# 泥土色块（PlaneMesh 默认平躺，只绕 Z 转）
-	for i in 30:
+func _build_left_grass(k0: int = 0, k1: int = 335) -> void:
+	for k in range(k0, k1):
+		_grass_item(k)
+
+
+## 左侧树林地面第 k 项（0-29 泥土色块 / 30-69 落叶层 / 70-189 高草丛 /
+## 190-249 常规草簇 / 250-294 断枝 / 295-316 灌木 / 317-334 碎石）。
+## 随机序列与整体生成完全一致。
+func _grass_item(k: int) -> void:
+	if k < 30:
+		# 泥土色块（PlaneMesh 默认平躺，只绕 Z 转）
 		var x := -(2.8 + randf() * 26.0)
 		var z := randf_range(-104.0, 104.0)
 		var patch := MeshInstance3D.new()
@@ -1009,8 +1090,8 @@ func _build_left_grass() -> void:
 		patch.position = Vector3(x, 0.09, z)   # 抬升远离地面，避免 Z-fighting
 		patch.rotation_degrees = Vector3(0, 0, randf() * 360.0)
 		add_child(patch)
-	# 落叶层（深棕碎叶斑块）
-	for i in 40:
+	elif k < 70:
+		# 落叶层（深棕碎叶斑块）
 		var x := -(2.8 + randf() * 28.0)
 		var z := randf_range(-104.0, 104.0)
 		var patch := MeshInstance3D.new()
@@ -1024,28 +1105,28 @@ func _build_left_grass() -> void:
 		patch.position = Vector3(x, 0.07, z)   # 抬升远离地面，避免 Z-fighting
 		patch.rotation_degrees = Vector3(0, 0, randf() * 360.0)
 		add_child(patch)
-	# 高草丛（十字双面片，0.4-1.2m）
-	for i in 120:
+	elif k < 190:
+		# 高草丛（十字双面片，0.4-1.2m）
 		var x := -(2.9 + pow(randf(), 1.5) * 27.0)
 		var z := randf_range(-105.0, 105.0)
 		_make_tall_grass_clump(Vector3(x, 0, z), randf_range(0.9, 1.8))
-	# 常规草簇
-	for i in 60:
+	elif k < 250:
+		# 常规草簇
 		var x := -(2.9 + pow(randf(), 1.5) * 27.0)
 		var z := randf_range(-105.0, 105.0)
 		_make_grass_clump(Vector3(x, 0, z), randf_range(0.7, 1.7))
-	# 断枝（横卧细木）
-	for i in 45:
+	elif k < 295:
+		# 断枝（横卧细木）
 		var x := -(2.8 + randf() * 30.0)
 		var z := randf_range(-104.0, 104.0)
 		_make_twig(Vector3(x, 0, z))
-	# 低矮灌木丛
-	for i in 22:
+	elif k < 317:
+		# 低矮灌木丛
 		var x := -(3.0 + randf() * 30.0)
 		var z := randf_range(-104.0, 104.0)
 		_make_bush(Vector3(x, 0, z))
-	# 碎石
-	for i in 18:
+	else:
+		# 碎石
 		var x := -(2.8 + randf() * 28.0)
 		var z := randf_range(-104.0, 104.0)
 		_make_rock(Vector3(x, 0, z), randf_range(0.25, 0.6))

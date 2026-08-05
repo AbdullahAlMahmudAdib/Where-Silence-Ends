@@ -43,7 +43,7 @@ func _run() -> void:
 	# 2) 手动 2D 雷（验证 WAV 内容与总线本身）
 	var p2 := AudioStreamPlayer2D.new()
 	p2.bus = "Effects"
-	p2.stream = AudioSynth.thunder_strike()
+	p2.stream = await AudioSynth.thunder_strike()
 	p2.volume_db = 0.0
 	root.add_child(p2)
 	p2.play()
@@ -53,7 +53,7 @@ func _run() -> void:
 	# 3) 手动 3D 雷在玩家脚下（验证 3D 定位通路）
 	var p3 := AudioStreamPlayer3D.new()
 	p3.bus = "Effects"
-	p3.stream = AudioSynth.thunder_strike()
+	p3.stream = await AudioSynth.thunder_strike()
 	p3.volume_db = 0.0
 	p3.unit_size = 50.0
 	root.add_child(p3)

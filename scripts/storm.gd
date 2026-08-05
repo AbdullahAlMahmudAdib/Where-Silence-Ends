@@ -79,9 +79,116 @@ func setup(m: Node) -> void:
 
 
 func _ready() -> void:
+	if get_meta("staged_build", false):
+		_build_staged()   # 加载流程：每条雨/雷音源一帧，帧间让出
+		return
 	_build_particles()   # 旧雨系统 → RainVisual_Legacy（保持禁用，随时可重新启用）
 	_build_rain_v2()     # 新雨视觉层 v2
 	_build_audio()
+
+
+## 分阶段路径：粒子/雨视觉/每条音源各自一帧（雷暴雨音频合成较慢，必须让帧）
+func _build_staged() -> void:
+	_build_particles()
+	await get_tree().process_frame
+	_build_rain_v2()
+	await get_tree().process_frame
+	_audio_rain_bed(_synth_cb())
+	await get_tree().process_frame
+	_audio_rain_road(_synth_cb())
+	await get_tree().process_frame
+	_audio_canopy(_synth_cb())
+	await get_tree().process_frame
+	_audio_eaves(_synth_cb())
+	await get_tree().process_frame
+	_audio_thunder(_synth_cb())
+	set_meta("staged_build_done", true)   # 主场景等待此标记后才发出 world_ready
+
+
+## 合成让帧回调：分阶段构建时逐块让帧（不传则同步完成）。
+## 注意：用绑定方法而非 lambda——lambda 协程跨帧存活在引擎卸载时会崩溃（4.7 mono）。
+func _synth_cb() -> Callable:
+	return _frame.bind()
+
+
+func _frame() -> void:
+	await get_tree().process_frame
+
+
+# ---------- 雷暴雨音效分层 ----------
+func _build_audio() -> void:
+	_audio_rain_bed()
+	_audio_rain_road()
+	_audio_canopy()
+	_audio_eaves()
+	_audio_thunder()
+
+
+## 注：rain_*/thunder_* 含 await（yield_cb 为空时同步完成），调用方须 await 取返回值
+func _audio_rain_bed(yield_cb: Callable = Callable()) -> void:
+	# 1. 全局暴雨底噪（2D 环绕雨幕，跟随玩家始终包围）
+	_rain_bed = AudioStreamPlayer.new()
+	_rain_bed.bus = BUS_AMB
+	_rain_bed.stream = await AudioSynthScript.rain_heavy(1501, yield_cb)
+	_rain_bed.volume_db = -80.0
+	add_child(_rain_bed)
+	_rain_bed.play()
+
+
+func _audio_rain_road(yield_cb: Callable = Callable()) -> void:
+	# 2. 道路雨击（3D 在脚底，强调砸在柏油/泥地上）
+	_rain_road = AudioStreamPlayer3D.new()
+	_rain_road.bus = BUS_FX
+	_rain_road.stream = await AudioSynthScript.rain_road(1601, yield_cb)
+	_rain_road.volume_db = -80.0
+	_rain_road.max_distance = 20.0
+	_rain_road.unit_size = 4.0
+	add_child(_rain_road)
+	_rain_road.play()
+
+
+func _audio_canopy(yield_cb: Callable = Callable()) -> void:
+	# 3. 树冠雨声（复用"最近树"跟随逻辑，3 个 3D 源）
+	for i in 3:
+		var p := AudioStreamPlayer3D.new()
+		p.bus = BUS_AMB
+		p.stream = await AudioSynthScript.rain_canopy(1701, yield_cb)
+		p.volume_db = -80.0
+		p.max_distance = 60.0
+		p.unit_size = 8.0
+		add_child(p)
+		p.play()
+		_canopy_players.append(p)
+
+
+func _audio_eaves(yield_cb: Callable = Callable()) -> void:
+	# 4. 屋檐/铁皮雨声（2 个 3D 源，只在靠近右侧人家时局部增强）
+	for i in 2:
+		var p := AudioStreamPlayer3D.new()
+		p.bus = BUS_AMB
+		p.stream = await AudioSynthScript.rain_eaves(1801, yield_cb)
+		p.volume_db = -80.0
+		p.max_distance = 45.0
+		p.unit_size = 6.0
+		add_child(p)
+		p.play()
+		_eave_players.append(p)
+
+
+func _audio_thunder(yield_cb: Callable = Callable()) -> void:
+	# 5. 雷声（独立于雨声，2 个播放器轮流，远距离 3D 定位）
+	# unit_size=50：50m 内全音量，100m 约 -6dB、150m 约 -10dB，保证在雨声中清晰可闻
+	var strike := await AudioSynthScript.thunder_strike(1901, yield_cb)
+	var rumble := await AudioSynthScript.thunder_rumble(2001, yield_cb)
+	_thunder_streams = [strike, rumble]
+	for i in 2:
+		var p := AudioStreamPlayer3D.new()
+		p.bus = BUS_FX
+		p.volume_db = -80.0
+		p.max_distance = 500.0
+		p.unit_size = 50.0
+		add_child(p)
+		_thunder_players.append(p)
 
 
 func state_name() -> String:
@@ -170,63 +277,6 @@ func _build_rain_v2() -> void:
 	_rain_visual.name = "RainVisual_v2"
 	_rain_visual.setup(self)
 	add_child(_rain_visual)
-
-
-# ---------- 雷暴雨音效分层 ----------
-func _build_audio() -> void:
-	# 1. 全局暴雨底噪（2D 环绕雨幕，跟随玩家始终包围）
-	_rain_bed = AudioStreamPlayer.new()
-	_rain_bed.bus = BUS_AMB
-	_rain_bed.stream = AudioSynthScript.rain_heavy()
-	_rain_bed.volume_db = -80.0
-	add_child(_rain_bed)
-	_rain_bed.play()
-
-	# 2. 道路雨击（3D 在脚底，强调砸在柏油/泥地上）
-	_rain_road = AudioStreamPlayer3D.new()
-	_rain_road.bus = BUS_FX
-	_rain_road.stream = AudioSynthScript.rain_road()
-	_rain_road.volume_db = -80.0
-	_rain_road.max_distance = 20.0
-	_rain_road.unit_size = 4.0
-	add_child(_rain_road)
-	_rain_road.play()
-
-	# 3. 树冠雨声（复用"最近树"跟随逻辑，3 个 3D 源）
-	for i in 3:
-		var p := AudioStreamPlayer3D.new()
-		p.bus = BUS_AMB
-		p.stream = AudioSynthScript.rain_canopy()
-		p.volume_db = -80.0
-		p.max_distance = 60.0
-		p.unit_size = 8.0
-		add_child(p)
-		p.play()
-		_canopy_players.append(p)
-
-	# 4. 屋檐/铁皮雨声（2 个 3D 源，只在靠近右侧人家时局部增强）
-	for i in 2:
-		var p := AudioStreamPlayer3D.new()
-		p.bus = BUS_AMB
-		p.stream = AudioSynthScript.rain_eaves()
-		p.volume_db = -80.0
-		p.max_distance = 45.0
-		p.unit_size = 6.0
-		add_child(p)
-		p.play()
-		_eave_players.append(p)
-
-	# 5. 雷声（独立于雨声，2 个播放器轮流，远距离 3D 定位）
-	# unit_size=50：50m 内全音量，100m 约 -6dB、150m 约 -10dB，保证在雨声中清晰可闻
-	_thunder_streams = [AudioSynthScript.thunder_strike(), AudioSynthScript.thunder_rumble()]
-	for i in 2:
-		var p := AudioStreamPlayer3D.new()
-		p.bus = BUS_FX
-		p.volume_db = -80.0
-		p.max_distance = 500.0
-		p.unit_size = 50.0
-		add_child(p)
-		_thunder_players.append(p)
 
 
 # ---------- 状态机 ----------

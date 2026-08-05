@@ -174,31 +174,58 @@ func _build_ending() -> void:
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_credits_box.add_child(bg)
 
+	# 全屏布局容器：统一负责制作名单的水平居中。
+	# 旧版文字块 position(-430,-240)、按钮块 position(-190,240) 的手写偏移在
+	# grow BOTH 下把两个块的"中心"分别推到视口水平中心左 430px / 190px，
+	# 且两中心轴不一致（制作名单偏左的根因）——本轮清除全部手写横坐标，
+	# 改由单一列容器锚点 0.5 + grow BOTH 压在视口水平正中央，
+	# 文字块与按钮块共享同一中心轴
+	var full := Control.new()
+	full.name = "FullScreenLayout"
+	full.set_anchors_preset(Control.PRESET_FULL_RECT)
+	full.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_credits_box.add_child(full)
+
+	# 统一列：文字块 + 弹性间距 + 按钮块（垂直排列，共同父容器，整体居中）
+	var column := VBoxContainer.new()
+	column.name = "CreditsColumn"
+	column.anchor_left = 0.5
+	column.anchor_top = 0.5
+	column.anchor_right = 0.5
+	column.anchor_bottom = 0.5
+	column.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	column.grow_vertical = Control.GROW_DIRECTION_BOTH
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	full.add_child(column)
+
+	# 文字块：名单逐行（start_credits 时构建；无手写横坐标，宽度随内容）
 	var credits := VBoxContainer.new()
-	credits.set_anchors_preset(Control.PRESET_CENTER)
-	credits.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	credits.grow_vertical = Control.GROW_DIRECTION_BOTH
-	credits.custom_minimum_size = Vector2(860, 0)
-	credits.position = Vector2(-430, -240)
+	credits.name = "CreditsTextBlock"
 	credits.add_theme_constant_override("separation", 12)
-	_credits_box.add_child(credits)
+	credits.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(credits)
 	_credits_vbox = credits
 
-	# 结束按钮（制作名单播放结束后才显示）
-	_end_buttons = VBoxContainer.new()
-	_end_buttons.name = "EndButtons"
-	_end_buttons.set_anchors_preset(Control.PRESET_CENTER)
-	_end_buttons.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_end_buttons.custom_minimum_size = Vector2(380, 0)
-	_end_buttons.position = Vector2(-190, 240)
-	_end_buttons.add_theme_constant_override("separation", 10)
-	_end_buttons.modulate.a = 0.0
-	_credits_box.add_child(_end_buttons)
+	# 弹性间距：文字块与按钮块之间的留白
+	var spacer := Control.new()
+	spacer.name = "Spacer"
+	spacer.custom_minimum_size = Vector2(0, 150)
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(spacer)
 
-	var back := _pause_button(tr("RETURN_TO_TITLE"))
+	# 结束按钮（制作名单播放结束后才显示；垂直排列、宽度一致、随列居中）
+	_end_buttons = VBoxContainer.new()
+	_end_buttons.name = "CreditsButtonsBlock"
+	_end_buttons.add_theme_constant_override("separation", 10)
+	_end_buttons.custom_minimum_size = Vector2(380, 0)
+	_end_buttons.modulate.a = 0.0
+	_end_buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(_end_buttons)
+
+	var back := _credit_button(tr("RETURN_TO_TITLE"))
 	back.pressed.connect(_back_to_title)
 	_end_buttons.add_child(back)
-	var quit := _pause_button(tr("PAUSE_QUIT"))
+	var quit := _credit_button(tr("PAUSE_QUIT"))
 	quit.pressed.connect(func():
 		get_tree().quit())
 	_end_buttons.add_child(quit)
@@ -236,19 +263,25 @@ func start_credits() -> void:
 	_credit_labels.clear()
 	var credits: VBoxContainer = _credits_vbox
 	# 名单文字随当前语言（tr() 构建时取词；语言只改文字，不改署名内容/顺序）
+	# 字号整体放大（本轮要求"字变大一点"）；字体族/颜色不变
 	var credit_lines: Array = [
-		["TITLE_GAME", FONT_TITLE, 44, Color(0.9, 0.84, 0.72)],
-		["CREDITS_ROLE_DIRECTOR", FONT_BODY, 18, Color(0.72, 0.68, 0.6)],
-		["CREDITS_NAME_DIRECTOR", FONT_TITLE, 30, Color(0.9, 0.84, 0.72)],
-		["CREDITS_ROLE_PROGRAM", FONT_BODY, 18, Color(0.72, 0.68, 0.6)],
-		["CREDITS_NAME_PROGRAM", FONT_TITLE, 30, Color(0.9, 0.84, 0.72)],
-		["CREDITS_TOOLS", FONT_BODY, 15, Color(0.55, 0.53, 0.5)],
-		["Godot 4.7", FONT_BODY, 19, Color(0.74, 0.7, 0.62)],
-		["Blender", FONT_BODY, 19, Color(0.74, 0.7, 0.62)],
-		["CREDITS_THANKS", FONT_TITLE, 34, Color(0.92, 0.86, 0.72)],
+		["TITLE_GAME", FONT_TITLE, 56, Color(0.9, 0.84, 0.72)],
+		["CREDITS_ROLE_DIRECTOR", FONT_BODY, 26, Color(0.72, 0.68, 0.6)],
+		["CREDITS_NAME_DIRECTOR", FONT_TITLE, 40, Color(0.9, 0.84, 0.72)],
+		["CREDITS_ROLE_PROGRAM", FONT_BODY, 26, Color(0.72, 0.68, 0.6)],
+		["CREDITS_NAME_PROGRAM", FONT_TITLE, 40, Color(0.9, 0.84, 0.72)],
+		["CREDITS_TOOLS", FONT_BODY, 22, Color(0.55, 0.53, 0.5)],
+		["Godot 4.7", FONT_BODY, 26, Color(0.74, 0.7, 0.62)],
+		["Blender", FONT_BODY, 26, Color(0.74, 0.7, 0.62)],
+		["CREDITS_THANKS", FONT_TITLE, 46, Color(0.92, 0.86, 0.72)],
 	]
 	for ln in credit_lines:
-		var cl := _make_label(tr(ln[0]), _font(ln[1], ln[2], 2), ln[3])
+		var txt := tr(ln[0])
+		# 英文职务行按 " / " 拆成两行排版（仅视觉换行，署名/职务含义不变），
+		# 避免最长职务行把整列撑得过宽
+		if ln[0] == "CREDITS_ROLE_PROGRAM" and TranslationServer.get_locale().begins_with("en"):
+			txt = txt.replace(" / ", "\n")
+		var cl := _make_label(txt, _font(ln[1], ln[2], 2), ln[3])
 		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cl.modulate.a = 0.0
 		credits.add_child(cl)
@@ -410,6 +443,37 @@ func _spacer(h: int) -> Control:
 	var s := Control.new()
 	s.custom_minimum_size = Vector2(0, h)
 	return s
+
+
+## 制作名单专用按钮：样式与暂停菜单按钮完全一致（不共享 _pause_button，
+## 避免改动暂停菜单），字号/高度加大以匹配本轮"名单字变大"的要求。
+func _credit_button(text: String) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(0, 56)
+	b.add_theme_font_override("font", _font(FONT_BODY, 26, 4))
+	b.add_theme_color_override("font_color", Color(0.8, 0.78, 0.72))
+	b.add_theme_color_override("font_hover_color", Color(1.0, 0.9, 0.75))
+	b.add_theme_color_override("font_pressed_color", Color(1.0, 0.95, 0.85))
+	b.add_theme_color_override("font_focus_color", Color(1.0, 0.9, 0.75))
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(0.13, 0.12, 0.1, 0.0)
+	normal.border_width_bottom = 1
+	normal.border_color = Color(0.5, 0.46, 0.4, 0.45)
+	normal.content_margin_top = 10
+	normal.content_margin_bottom = 10
+	var hover := normal.duplicate()
+	hover.bg_color = Color(0.32, 0.28, 0.2, 0.28)
+	hover.border_color = Color(0.85, 0.75, 0.55, 0.8)
+	var pressed := hover.duplicate()
+	pressed.bg_color = Color(0.4, 0.34, 0.22, 0.4)
+	var focus := StyleBoxEmpty.new()
+	b.add_theme_stylebox_override("normal", normal)
+	b.add_theme_stylebox_override("hover", hover)
+	b.add_theme_stylebox_override("pressed", pressed)
+	b.add_theme_stylebox_override("focus", focus)
+	b.focus_mode = Control.FOCUS_NONE
+	return b
 
 
 func _pause_button(text: String) -> Button:

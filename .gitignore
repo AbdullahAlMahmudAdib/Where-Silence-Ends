@@ -5,3 +5,6 @@
 # 本地素材包与 Blender 中间工程（不入库）
 downloads/
 blend/
+
+# Godot 导出产物（700MB+，不入库）
+build/

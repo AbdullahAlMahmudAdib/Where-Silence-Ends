@@ -103,47 +103,115 @@ static func brown_noise(n: int, seed_val: int = -1) -> PackedFloat32Array:
 	return normalize(out, 0.45)
 
 
+# ---------- 分块合成原语（加载分阶段用） ----------
+## 与上面的公共原语算法完全一致，但合成循环内可逐块让帧（yield_cb 传入时
+## 每约 0.37s 音频 await 一次回调；不传回调时同步完成，行为与公共原语一致）。
+## 仅被带 yield_cb 的重合成函数调用（调用方须 await）。
+static func _noise_chunked(n: int, seed_v: int, cb: Callable) -> PackedFloat32Array:
+	seed(seed_v)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in n:
+		out[i] = randf() * 2.0 - 1.0
+		if cb.is_valid() and (i & 0x3FFF) == 0:
+			await cb.call()
+	return out
+
+
+static func _brown_chunked(n: int, seed_v: int, cb: Callable) -> PackedFloat32Array:
+	seed(seed_v)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var acc := 0.0
+	for i in n:
+		acc += (randf() * 2.0 - 1.0) * 0.045
+		acc = clampf(acc, -0.6, 0.6)
+		out[i] = acc
+		if cb.is_valid() and (i & 0x3FFF) == 0:
+			await cb.call()
+	return normalize(out, 0.45)
+
+
+static func _lowpass_chunked(data: PackedFloat32Array, cutoff: float, cb: Callable) -> PackedFloat32Array:
+	var a := 1.0 - exp(-TAU * cutoff / float(SR))
+	var y := 0.0
+	for i in data.size():
+		y += a * (data[i] - y)
+		data[i] = y
+		if cb.is_valid() and (i & 0x3FFF) == 0:
+			await cb.call()
+	return data
+
+
+static func _highpass_chunked(data: PackedFloat32Array, cutoff: float, cb: Callable) -> PackedFloat32Array:
+	var a := 1.0 - exp(-TAU * cutoff / float(SR))
+	var y := 0.0
+	var prev := 0.0
+	for i in data.size():
+		var x := data[i]
+		y = a * (y + x - prev)
+		prev = x
+		data[i] = y
+		if cb.is_valid() and (i & 0x3FFF) == 0:
+			await cb.call()
+	return data
+
+
+static func _bandpass_chunked(data: PackedFloat32Array, low: float, high: float, cb: Callable) -> PackedFloat32Array:
+	var lo := await _lowpass_chunked(data.duplicate(), high, cb)
+	var hi := await _lowpass_chunked(data.duplicate(), low, cb)
+	for i in data.size():
+		data[i] = lo[i] - hi[i]
+		if cb.is_valid() and (i & 0x3FFF) == 0:
+			await cb.call()
+	return data
+
+
 # ---------- 具体音色 ----------
 
 ## 风——低频轰鸣层（闷响）
-static func wind_low(seed_val: int = 101) -> AudioStreamWAV:
-	return make_wav(brown_noise(SR * 8, seed_val), true)
+static func wind_low(seed_val: int = 101, yield_cb: Callable = Callable()) -> AudioStreamWAV:
+	return make_wav(await _brown_chunked(SR * 8, seed_val, yield_cb), true)
 
 
 ## 风——中频呼啸层
-static func wind_mid(seed_val: int = 202) -> AudioStreamWAV:
-	var n := white_noise(SR * 6, seed_val)
-	lowpass(n, 850.0)
+static func wind_mid(seed_val: int = 202, yield_cb: Callable = Callable()) -> AudioStreamWAV:
+	var n := await _noise_chunked(SR * 6, seed_val, yield_cb)
+	await _lowpass_chunked(n, 850.0, yield_cb)
 	return make_wav(normalize(n, 0.5), true)
 
 
 ## 风——高频嘶嘶层（"嗖嗖"的气声）
-static func wind_hiss(seed_val: int = 303) -> AudioStreamWAV:
-	var n := white_noise(SR * 5, seed_val)
-	bandpass(n, 900.0, 5200.0)
+static func wind_hiss(seed_val: int = 303, yield_cb: Callable = Callable()) -> AudioStreamWAV:
+	var n := await _noise_chunked(SR * 5, seed_val, yield_cb)
+	await _bandpass_chunked(n, 900.0, 5200.0, yield_cb)
 	return make_wav(normalize(n, 0.35), true)
 
 
 ## 树叶沙沙声（"梳梳"的细响）
-static func rustle(seed_val: int = 404) -> AudioStreamWAV:
-	var n := white_noise(SR * 8, seed_val)
-	bandpass(n, 2500.0, 6500.0)
+static func rustle(seed_val: int = 404, yield_cb: Callable = Callable()) -> AudioStreamWAV:
+	var n := await _noise_chunked(SR * 8, seed_val, yield_cb)
+	await _bandpass_chunked(n, 2500.0, 6500.0, yield_cb)
 	# 阵发性包络：连续慢正弦（5.8Hz 平滑涌动）。
 	# 注意：旧版用 0.35s 块相位突变，每 0.35s 一次响度跳变 → 2.9Hz 脉冲（"直升机声"）。
 	for i in n.size():
 		var mod := 0.55 + 0.45 * sin(float(i) * 0.00164)
 		n[i] *= mod * mod
+		if yield_cb.is_valid() and (i & 0x3FFF) == 0:
+			await yield_cb.call()
 	return make_wav(normalize(n, 0.3), true)
 
 
 ## 远处风声哨音（低频谐振，阵风来时）
-static func whistle_gust(seed_val: int = 505) -> AudioStreamWAV:
-	var n := white_noise(SR * 7, seed_val)
-	bandpass(n, 380.0, 640.0)
+static func whistle_gust(seed_val: int = 505, yield_cb: Callable = Callable()) -> AudioStreamWAV:
+	var n := await _noise_chunked(SR * 7, seed_val, yield_cb)
+	await _bandpass_chunked(n, 380.0, 640.0, yield_cb)
 	for i in n.size():
 		var t := float(i) / SR
 		var env := smoothstep(0.0, 1.8, t) * (1.0 - smoothstep(3.4, 7.0, t))
 		n[i] *= env
+		if yield_cb.is_valid() and (i & 0x3FFF) == 0:
+			await yield_cb.call()
 	return make_wav(normalize(n, 0.5), false)
 
 
@@ -309,7 +377,7 @@ static func footstep_grass(seed_val: int = 1001) -> AudioStreamWAV:
 
 
 ## 蟋蟀夜鸣（立体声环绕，8 秒循环）
-static func crickets(seed_val: int = 1102) -> AudioStreamWAV:
+static func crickets(seed_val: int = 1102, yield_cb: Callable = Callable()) -> AudioStreamWAV:
 	var n := SR * 8
 	var l := PackedFloat32Array()
 	var r := PackedFloat32Array()
@@ -336,13 +404,17 @@ static func crickets(seed_val: int = 1102) -> AudioStreamWAV:
 				var s := sin(phase) * env * 0.14
 				l[i] += s * (0.5 - pan * 0.5)
 				r[i] += s * (0.5 + pan * 0.5)
+			if yield_cb.is_valid():
+				await yield_cb.call()
 	return make_stereo_wav(l, r, true)
 
 
 ## 蝉鸣（真实感：无数只单蝉错开叠成的声墙）
 ## 单只特征：快速拉起→持续数秒→戛然而止；尖亮干燥、电流/金属摩擦质感
 ## （高频点击 + 少量噪声）；多只错相叠加 → 无缝隙声墙；事件跨循环环绕 → 无缝循环
-static func cicadas(seed_val: int = 1301) -> AudioStreamWAV:
+## yield_cb：可选逐帧让出回调（加载分阶段用）。传入时每合成约 0.75s 音频
+## 就 await 一次回调（调用方应 await 本函数；不传回调时同步完成，行为不变）。
+static func cicadas(seed_val: int = 1301, yield_cb: Callable = Callable()) -> AudioStreamWAV:
 	var dur := 10.0
 	var n := int(SR * dur)
 	var l := PackedFloat32Array()
@@ -383,6 +455,7 @@ static func cicadas(seed_val: int = 1301) -> AudioStreamWAV:
 		var click_pos := 0.0
 		var n_call := int(call_len * SR)
 		var am_phase := randf() * TAU
+		var chunk := 0
 		for k in n_call:
 			var i := (i0 + k) % n                # 跨循环环绕写入 → 无缝
 			var tt := float(k) / SR
@@ -411,11 +484,15 @@ static func cicadas(seed_val: int = 1301) -> AudioStreamWAV:
 				cphase -= TAU
 			l[i] += s * (0.5 - pan * 0.5)
 			r[i] += s * (0.5 + pan * 0.5)
+			# 每约 0.37s 音频让出一帧（加载界面保持响应）
+			chunk += 1
+			if yield_cb.is_valid() and (chunk & 0x3FFF) == 0:
+				await yield_cb.call()
 	return make_stereo_wav(l, r, true)
 
 
 ## 单只蝉鸣（近处 3D 音源用）：快速拉起 → 持续 2-4 秒 → 骤停，单声道
-static func cicada_call(seed_val: int = 1401) -> AudioStreamWAV:
+static func cicada_call(seed_val: int = 1401, yield_cb: Callable = Callable()) -> AudioStreamWAV:
 	var call_len := 2.0 + randf() * 2.0
 	var attack := 0.15 + randf() * 0.25
 	var n := int(call_len * SR)
@@ -466,13 +543,15 @@ static func cicada_call(seed_val: int = 1401) -> AudioStreamWAV:
 		if cphase >= TAU:
 			cphase -= TAU
 		out[k] = s
+		if yield_cb.is_valid() and (k & 0x3FFF) == 0:
+			await yield_cb.call()
 	return make_wav(normalize(out, 0.5), false)
 
 
 # ---------- 雷暴雨音效 ----------
 
 ## 暴雨底噪：立体声宽频雨幕（数千雨滴汇聚的嘶嘶声墙，带缓慢涌动）
-static func rain_heavy(seed_val: int = 1501) -> AudioStreamWAV:
+static func rain_heavy(seed_val: int = 1501, yield_cb: Callable = Callable()) -> AudioStreamWAV:
 	var dur := 8.0
 	var n := int(SR * dur)
 	var l := PackedFloat32Array()
@@ -481,24 +560,29 @@ static func rain_heavy(seed_val: int = 1501) -> AudioStreamWAV:
 	r.resize(n)
 	for ch in 2:
 		var out := l if ch == 0 else r
-		var nz := white_noise(n, seed_val + ch * 17)
-		bandpass(nz, 450.0, 5200.0)
+		var nz := await _noise_chunked(n, seed_val + ch * 17, yield_cb)
+		await _bandpass_chunked(nz, 450.0, 5200.0, yield_cb)
+		var cnt := 0
 		# 两路缓慢 LFO 叠加：雨幕"涌动"而不是死板的嘶声
 		for i in n:
 			var t := float(i) / SR
 			var mod := 0.78 + 0.22 * sin(TAU * 0.21 * t + ch * 2.4) * sin(TAU * 0.083 * t)
 			out[i] = nz[i] * mod
+			cnt += 1
+			if yield_cb.is_valid() and (cnt & 0x3FFF) == 0:
+				await yield_cb.call()
 	return make_stereo_wav(l, r, true)
 
 
 ## 道路雨击：雨点砸在柏油/泥地上的"噼啪"高频冲击
-static func rain_road(seed_val: int = 1601) -> AudioStreamWAV:
+static func rain_road(seed_val: int = 1601, yield_cb: Callable = Callable()) -> AudioStreamWAV:
 	var dur := 6.0
 	var n := int(SR * dur)
 	var out := PackedFloat32Array()
 	out.resize(n)
 	seed(seed_val)
 	var t := 0.0
+	var drops := 0
 	while t < dur - 0.05:
 		t += 0.015 + randf() * 0.075
 		var i0 := int(t * SR)
@@ -510,34 +594,42 @@ static func rain_road(seed_val: int = 1601) -> AudioStreamWAV:
 				break
 			phase += TAU * f / float(SR)
 			out[i0 + k] += sin(phase) * exp(-float(k) / float(klen) * 7.0) * (0.25 + randf() * 0.45)
-	var nz := white_noise(n, seed_val + 9)
-	bandpass(nz, 500.0, 2800.0)
+		drops += 1
+		if yield_cb.is_valid() and (drops & 0x1F) == 0:
+			await yield_cb.call()
+	var nz := await _noise_chunked(n, seed_val + 9, yield_cb)
+	await _bandpass_chunked(nz, 500.0, 2800.0, yield_cb)
 	for i in n:
 		out[i] += nz[i] * 0.4
+		if yield_cb.is_valid() and (i & 0x3FFF) == 0:
+			await yield_cb.call()
 	return make_wav(normalize(out, 0.5), true)
 
 
 ## 树冠雨声：雨打叶片的中频沙沙（更密、更软）
-static func rain_canopy(seed_val: int = 1701) -> AudioStreamWAV:
+static func rain_canopy(seed_val: int = 1701, yield_cb: Callable = Callable()) -> AudioStreamWAV:
 	var n := int(SR * 6)
-	var nz := white_noise(n, seed_val)
-	bandpass(nz, 700.0, 3800.0)
+	var nz := await _noise_chunked(n, seed_val, yield_cb)
+	await _bandpass_chunked(nz, 700.0, 3800.0, yield_cb)
 	# 叶片受击的阵发性：连续慢正弦（8.3Hz 平滑涌动）。
 	# 注意：旧版用 0.22s 块相位突变，每 0.22s 一次响度跳变 → 4.5Hz 脉冲（"直升机声"）。
 	for i in n:
 		var mod := 0.55 + 0.45 * sin(float(i) * 0.00237)
 		nz[i] *= mod
+		if yield_cb.is_valid() and (i & 0x3FFF) == 0:
+			await yield_cb.call()
 	return make_wav(normalize(nz, 0.4), true)
 
 
 ## 屋檐/铁皮雨声：雨打瓦檐铁皮的清脆撞击 + 少量滴水
-static func rain_eaves(seed_val: int = 1801) -> AudioStreamWAV:
+static func rain_eaves(seed_val: int = 1801, yield_cb: Callable = Callable()) -> AudioStreamWAV:
 	var dur := 6.0
 	var n := int(SR * dur)
 	var out := PackedFloat32Array()
 	out.resize(n)
 	seed(seed_val)
 	var t := 0.0
+	var drops := 0
 	while t < dur - 0.04:
 		t += 0.03 + randf() * 0.12
 		var i0 := int(t * SR)
@@ -559,12 +651,15 @@ static func rain_eaves(seed_val: int = 1801) -> AudioStreamWAV:
 					break
 				dph += TAU * df / float(SR)
 				out[i0 + k] += 0.5 * sin(dph) * exp(-float(k) / float(dlen) * 4.0)
+		drops += 1
+		if yield_cb.is_valid() and (drops & 0x1F) == 0:
+			await yield_cb.call()
 	return make_wav(normalize(out, 0.5), true)
 
 
 ## 雷声——近雷：短促低频冲击（"轰"）+ 较长滚雷，共约 5 秒。
 ## 关键：先归一化冲击主体，再把滚雷按目标 RMS 叠加（避免整体归一化把滚雷再次压没）。
-static func thunder_strike(seed_val: int = 1901) -> AudioStreamWAV:
+static func thunder_strike(seed_val: int = 1901, yield_cb: Callable = Callable()) -> AudioStreamWAV:
 	var dur := 5.0
 	var n := int(SR * dur)
 	var out := PackedFloat32Array()
@@ -579,26 +674,28 @@ static func thunder_strike(seed_val: int = 1901) -> AudioStreamWAV:
 		phase += TAU * f / float(SR)
 		out[i] += 0.9 * sin(phase) * exp(-t * 5.0)
 	# 开头的碎裂声（高亢的"咔"）
-	var crk := white_noise(n, seed_val + 9)
-	highpass(crk, 2400.0)
+	var crk := await _noise_chunked(n, seed_val + 9, yield_cb)
+	await _highpass_chunked(crk, 2400.0, yield_cb)
 	for i in n:
 		var t := float(i) / SR
 		if t < 0.14:
 			out[i] += crk[i] * 0.5 * (1.0 - t / 0.14)
 	# 低频轰鸣底
-	var boom := white_noise(n, seed_val)
-	lowpass(boom, 90.0)
+	var boom := await _noise_chunked(n, seed_val, yield_cb)
+	await _lowpass_chunked(boom, 90.0, yield_cb)
 	for i in n:
 		var t := float(i) / SR
 		out[i] += boom[i] * 0.6 * exp(-t * 1.2)
+		if yield_cb.is_valid() and (i & 0x3FFF) == 0:
+			await yield_cb.call()
 	# 1) 冲击主体先归一化（峰值 0.95）
 	out = normalize(out, 0.95)
 	# 2) 滚雷：棕噪声低通 + 中频带通双层的断续隆隆；
 	#    0.15s 渐入避免与冲击同时堆叠，再按目标 RMS 叠加
-	var rum := brown_noise(n, seed_val + 5)
-	lowpass(rum, 220.0)
-	var rum2 := white_noise(n, seed_val + 7)
-	bandpass(rum2, 250.0, 900.0)
+	var rum := await _brown_chunked(n, seed_val + 5, yield_cb)
+	await _lowpass_chunked(rum, 220.0, yield_cb)
+	var rum2 := await _noise_chunked(n, seed_val + 7, yield_cb)
+	await _bandpass_chunked(rum2, 250.0, 900.0, yield_cb)
 	var roll := PackedFloat32Array()
 	roll.resize(n)
 	for i in n:
@@ -614,30 +711,38 @@ static func thunder_strike(seed_val: int = 1901) -> AudioStreamWAV:
 		env *= 0.75 + 0.25 * sin(t * 47.0)          # 断裂的隆隆质感
 		env *= smoothstep(0.0, 0.15, t)             # 渐入
 		roll[i] = (rum[i] * 0.9 + rum2[i] * 0.35) * env
+		if yield_cb.is_valid() and (i & 0x3FFF) == 0:
+			await yield_cb.call()
 	var rms := 0.0
 	for i in n:
 		rms += roll[i] * roll[i]
+		if yield_cb.is_valid() and (i & 0x3FFF) == 0:
+			await yield_cb.call()
 	rms = sqrt(rms / n)
 	var k := 0.5 / maxf(rms, 0.0001)   # 滚雷段 RMS ≈ -6dB，明显压过雨墙
 	for i in n:
 		out[i] += roll[i] * k
+		if yield_cb.is_valid() and (i & 0x3FFF) == 0:
+			await yield_cb.call()
 	# 3) 最终软限幅：只压超 1.0 的峰值
 	for i in n:
 		out[i] = clampf(out[i], -1.0, 1.0)
+		if yield_cb.is_valid() and (i & 0x3FFF) == 0:
+			await yield_cb.call()
 	return make_wav(out, false)
 
 
 ## 雷声——远雷：更长的滚雷（约 7 秒），无冲击爆音，按目标 RMS 直接缩放
-static func thunder_rumble(seed_val: int = 2001) -> AudioStreamWAV:
+static func thunder_rumble(seed_val: int = 2001, yield_cb: Callable = Callable()) -> AudioStreamWAV:
 	var dur := 7.0
 	var n := int(SR * dur)
 	var out := PackedFloat32Array()
 	out.resize(n)
 	seed(seed_val)
-	var rum := brown_noise(n, seed_val)
-	lowpass(rum, 180.0)
-	var rum2 := white_noise(n, seed_val + 3)
-	bandpass(rum2, 220.0, 800.0)
+	var rum := await _brown_chunked(n, seed_val, yield_cb)
+	await _lowpass_chunked(rum, 180.0, yield_cb)
+	var rum2 := await _noise_chunked(n, seed_val + 3, yield_cb)
+	await _bandpass_chunked(rum2, 220.0, 800.0, yield_cb)
 	for i in n:
 		var t := float(i) / SR
 		var env := 0.0
@@ -650,16 +755,24 @@ static func thunder_rumble(seed_val: int = 2001) -> AudioStreamWAV:
 			env += 0.3 * exp(-tt * 0.4) * (0.4 + 0.6 * sin(TAU * 0.33 * tt + 0.7))
 		env *= 0.7 + 0.3 * sin(t * 33.0)
 		out[i] += (rum[i] * 0.9 + rum2[i] * 0.3) * env
+		if yield_cb.is_valid() and (i & 0x3FFF) == 0:
+			await yield_cb.call()
 	# 按目标 RMS 缩放（约 -9dB），不经过整体归一化（避免被峰值拉低）
 	var rms := 0.0
 	for i in n:
 		rms += out[i] * out[i]
+		if yield_cb.is_valid() and (i & 0x3FFF) == 0:
+			await yield_cb.call()
 	rms = sqrt(rms / n)
 	var k := 0.36 / maxf(rms, 0.0001)
 	for i in n:
 		out[i] *= k
+		if yield_cb.is_valid() and (i & 0x3FFF) == 0:
+			await yield_cb.call()
 	for i in n:
 		out[i] = clampf(out[i], -1.0, 1.0)
+		if yield_cb.is_valid() and (i & 0x3FFF) == 0:
+			await yield_cb.call()
 	return make_wav(out, false)
 
 

@@ -1,8 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
   <!-- 线框地球图标（项目原创，风格与主界面一致：细线、克制、暖灰） -->
+  <!-- 图形缩至原 0.75（r 23→17.25）：纹理 32×32 原尺寸居中绘制时 ≈18.4px，与旧 icon_max_width=24 截断后的视觉大小一致 -->
   <g fill="none" stroke="#b8b2a6" stroke-width="3" stroke-linecap="round">
-    <circle cx="32" cy="32" r="23"/>
-    <ellipse cx="32" cy="32" rx="9.5" ry="23"/>
-    <line x1="9" y1="32" x2="55" y2="32"/>
+    <circle cx="32" cy="32" r="17.25"/>
+    <ellipse cx="32" cy="32" rx="7.1" ry="17.25"/>
+    <line x1="14.75" y1="32" x2="49.25" y2="32"/>
   </g>
 </svg>
