@@ -15,7 +15,7 @@ const KeyPickupScript := preload("res://scripts/key_pickup.gd")
 
 const STICK_LAMP_INDEX := 5   # "从玩家出生点（z=88）往前数第四盏灯" = 76(1)/59(2)/42(3)/25(4) → i=5, z=25
 
-const VASE_GLB := "res://blend/vase_shatter_v001.glb"
+const VASE_GLB := "res://assets/vase/vase_shatter_v001.glb"
 const VASE_ANIM := "VaseAnim"     # 真实动画名（资产检查确认）
 const VASE_SCALE := 1.7           # 花瓶+花整体放大（0.12m 瓶 → 0.2m、花 0.29 → 0.5m，3.5m 外可见）
 const DEFAULT_WHOOSH := "res://assets/sounds/vase_whoosh.wav"
@@ -124,7 +124,7 @@ func _on_whisper_finished() -> void:
 		return
 	vase_throw_triggered = true
 	await get_tree().create_timer(randf_range(THROW_DELAY_MIN, THROW_DELAY_MAX)).timeout
-	_start_throw()
+	await _start_throw()   # 协程：GLB 未就绪时等待加载完成再投掷
 
 
 ## 触发瞬间计算一次投掷原点与落点（此后固定，不随玩家移动）
@@ -148,9 +148,17 @@ func _compute_points() -> void:
 func _start_throw() -> void:
 	if _player == null or vase_in_flight:
 		return
+	# GLB 可能仍在后台加载（慢盘/PCK 冷读）：等待就绪再投掷，事件链不跳过
+	var waited := 0.0
+	while ResourceLoader.load_threaded_get_status(VASE_GLB) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		await get_tree().process_frame
+		waited += 1.0
+		if waited > 600.0:
+			push_warning("[VaseThrow] GLB 加载超时，跳过投掷")
+			return
 	_ensure_assets()
 	if _shatter_root == null:
-		push_warning("[VaseThrow] GLB 资源未就绪，跳过投掷")
+		push_warning("[VaseThrow] GLB 资源不可用，跳过投掷")
 		return
 	_compute_points()
 	vase_in_flight = true

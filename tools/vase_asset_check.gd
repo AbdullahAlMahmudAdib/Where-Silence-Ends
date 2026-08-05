@@ -3,7 +3,7 @@ extends SceneTree
 ## 运行：godot --headless --path <project> --script res://tools/vase_asset_check.gd
 
 func _initialize() -> void:
-	var ps: PackedScene = load("res://blend/vase_shatter_v001.glb")
+	var ps: PackedScene = load("res://assets/vase/vase_shatter_v001.glb")
 	if ps == null:
 		print("ASSET FAIL: GLB 无法加载")
 		quit(1)

@@ -223,6 +223,16 @@ func _staged_ready() -> void:
 			if t > 3600.0:
 				break   # 保险上限（约 60s），不阻塞流程
 
+	# —— 等待佛影高模（121MB）后台加载完成：保证玩家到达触发区（z≤59）时
+	#    立即可用、事件不延后。音频落盘缓存后加载流程（~15s）快于 GLB 加载
+	#    （~18s），若不等待，玩家 7s 走到触发区时 GLB 仍在加载、佛影迟到 ——
+	var bt := 0.0
+	while ResourceLoader.load_threaded_get_status(BuddhaApparitionScript.BUDDHA_GLB) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		await get_tree().process_frame
+		bt += 1.0
+		if bt > 3600.0:
+			break   # 保险上限（约 60s），不阻塞流程
+
 	# —— 完成：捕获鼠标、开放输入、通知加载界面 ——
 	houses = world.houses
 	flicker_lights = world.flicker_lights
