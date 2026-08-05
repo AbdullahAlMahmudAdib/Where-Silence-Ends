@@ -97,4 +97,4 @@ Everything else — icons, most textures, sound effects, music, and the project 
 
 ## License
 
-No license has been granted for reuse or redistribution unless explicitly stated otherwise.
+Released under the [MIT License](LICENSE). Copyright (c) 2026 Mingqi Zhang.

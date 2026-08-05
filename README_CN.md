@@ -97,4 +97,4 @@ Deepseek V4 Flash正式版
 
 ## 许可
 
-除非另有明确说明，本项目当前未授予复制、修改或再分发许可。
+本项目采用 [MIT 许可证](LICENSE) 发布。Copyright (c) 2026 Mingqi Zhang。
