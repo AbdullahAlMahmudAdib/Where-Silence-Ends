@@ -212,13 +212,16 @@ func _staged_ready() -> void:
 
 	# —— 等待音频脚本的分阶段构建全部完成（world_ready 时一切就绪；同时避免
 	#    挂起协程在场景卸载时崩溃）——
+	# 上限 3600 帧（约 60s，与加载界面看门狗一致）：音频协程全部完成后才置位
+	# staged_build_done（见 wind/ambience/storm._build_staged），必须等到完成，
+	# 否则合成协程会在游戏开局后继续占用主线程造成卡顿。
 	for a in [wind, ambience, storm]:
 		var t := 0.0
 		while not bool(a.get_meta("staged_build_done", false)):
 			await get_tree().process_frame
 			t += 1.0
-			if t > 300.0:
-				break   # 保险上限（约 5s），不阻塞流程
+			if t > 3600.0:
+				break   # 保险上限（约 60s），不阻塞流程
 
 	# —— 完成：捕获鼠标、开放输入、通知加载界面 ——
 	houses = world.houses

@@ -30,7 +30,7 @@ var _error_panel: Control
 var _error_msg: Label
 var _back_btn: Button
 
-var _watchdog := 0.0              # 实例化后 world_ready 超时保护（60s）
+var _watchdog := 0.0              # 实例化后 world_ready 超时保护（180s，含音频程序化合成耗时）
 var _last_frame_ms := 0           # 临时：加载界面自测帧间隔（LOAD_PROFILE）
 var _max_frame_gap_ms := 0.0
 
@@ -99,8 +99,9 @@ func _process(delta: float) -> void:
 			_on_failed(tr("LOADING_FAILED"))
 	else:
 		# —— 分阶段初始化阶段（80-100%）——
+		# 上限 180s：音频程序化合成（分块让帧）在慢机上可能耗时较长，60s 会误报失败
 		_watchdog += delta
-		if _watchdog > 60.0:
+		if _watchdog > 180.0:
 			_on_failed(tr("LOADING_FAILED"))
 			return
 		var ip: float = float(_game.get("init_progress"))

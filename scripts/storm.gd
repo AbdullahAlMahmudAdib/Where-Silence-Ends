@@ -87,21 +87,21 @@ func _ready() -> void:
 	_build_audio()
 
 
-## 分阶段路径：粒子/雨视觉/每条音源各自一帧（雷暴雨音频合成较慢，必须让帧）
+## 分阶段路径：粒子/雨视觉/每条音源各自一帧（雷暴雨音频合成较慢，必须让帧）。
+## 注意：合成协程必须用 await 串行等待完成——不等待的协程会跨帧存活，
+## 在 world_ready 之后继续占用主线程合成，导致游戏开局持续卡顿且雨/雷声缺失。
+## 串行合成每帧只让一块，主线程停顿稳定在块级（不并发，避免多协程挤占
+## 同一帧导致帧率塌陷）；全部完成后才置位 staged_build_done。
 func _build_staged() -> void:
 	_build_particles()
 	await get_tree().process_frame
 	_build_rain_v2()
 	await get_tree().process_frame
-	_audio_rain_bed(_synth_cb())
-	await get_tree().process_frame
-	_audio_rain_road(_synth_cb())
-	await get_tree().process_frame
-	_audio_canopy(_synth_cb())
-	await get_tree().process_frame
-	_audio_eaves(_synth_cb())
-	await get_tree().process_frame
-	_audio_thunder(_synth_cb())
+	await _audio_rain_bed(_synth_cb())
+	await _audio_rain_road(_synth_cb())
+	await _audio_canopy(_synth_cb())
+	await _audio_eaves(_synth_cb())
+	await _audio_thunder(_synth_cb())
 	set_meta("staged_build_done", true)   # 主场景等待此标记后才发出 world_ready
 
 

@@ -48,19 +48,18 @@ func _build_all() -> void:
 	_build_tree_rustles()
 
 
-## 分阶段路径：每条声音一帧，帧间让出（加载界面保持响应）
+## 分阶段路径：每条声音一帧，帧间让出（加载界面保持响应）。
+## 注意：合成协程必须用 await 串行等待完成——不等待的协程会跨帧存活，
+## 在 world_ready 之后继续占用主线程合成，导致游戏开局持续卡顿且风声缺失。
+## 串行合成每帧只让一块，主线程停顿稳定在块级（不并发，避免多协程挤占
+## 同一帧导致帧率塌陷）；全部完成后才置位 staged_build_done。
 func _build_staged() -> void:
-	_build_layers(_synth_cb())
-	await get_tree().process_frame
-	_build_rustle(_synth_cb())
-	await get_tree().process_frame
-	_build_whistle(_synth_cb())
-	await get_tree().process_frame
+	await _build_layers(_synth_cb())
+	await _build_rustle(_synth_cb())
+	await _build_whistle(_synth_cb())
 	_build_lp()
-	await get_tree().process_frame
 	_build_world_refs()
-	await get_tree().process_frame
-	_build_tree_rustles(_synth_cb())
+	await _build_tree_rustles(_synth_cb())
 	set_meta("staged_build_done", true)   # 主场景等待此标记后才发出 world_ready
 
 
@@ -176,7 +175,7 @@ func _reassign_tree_rustles() -> void:
 
 ## 触发一声远处哨音（阵风来的信号，随机方位 18-43m）
 func blow_whistle() -> void:
-	if _whistle != null and not _whistle.playing:
+	if _whistle != null and _whistle.is_inside_tree() and not _whistle.playing:
 		var p: Node3D = get_parent().get("player") as Node3D
 		if p != null:
 			var a := randf() * TAU
@@ -209,8 +208,8 @@ func _process(delta: float) -> void:
 		_players[0].global_position = base + dir * 30.0
 		_players[1].global_position = base + dir * 15.0
 		_players[2].global_position = base + dir * 7.0
-		if _rustle != null:
-			_rustle.global_position = base + dir * 5.0
+		if _rustle != null and _rustle.is_inside_tree():
+			_rustle.global_position = base + dir * 5.0   # 合成期间 _rustle 已赋值但未入树，须查树内
 
 	# 各层音量随风起伏（高处风更大）
 	var lv := [-15.0 + 13.0 * _gust, -18.0 + 11.0 * _gust, -27.0 + 10.0 * pow(_gust, 1.4)]

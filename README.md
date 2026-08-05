@@ -30,7 +30,7 @@ Download the latest Windows build from [GitHub Releases](../../releases/latest).
 
 1. Download the Windows ZIP archive.
 2. Extract the entire archive.
-3. Run `CountryLane.exe`.
+3. Run `乡间小巷.exe`.
 4. Do not launch the executable directly from inside the ZIP archive.
 
 ## Controls

@@ -38,16 +38,16 @@ func _build_all() -> void:
 	_build_timers()
 
 
-## 分阶段路径：每构建一个音源让出一帧；合成函数内部也按块让帧
+## 分阶段路径：每构建一个音源让出一帧；合成函数内部也按块让帧。
+## 注意：合成协程必须用 await 串行等待完成——不等待的协程会跨帧存活，
+## 在 world_ready 之后继续占用主线程合成，导致游戏开局持续卡顿且雨/雷/风声
+## 缺失。串行合成每帧只让一块，主线程停顿稳定在块级（不并发，避免多协程
+## 挤占同一帧导致帧率塌陷）；全部完成后才置位 staged_build_done。
 func _build_staged() -> void:
-	_build_crickets(_synth_cb())
-	await get_tree().process_frame
-	_build_cicadas(_synth_cb())
-	await get_tree().process_frame
-	_build_cicada_call(_synth_cb())
-	await get_tree().process_frame
+	await _build_crickets(_synth_cb())
+	await _build_cicadas(_synth_cb())
+	await _build_cicada_call(_synth_cb())
 	_build_creak()
-	await get_tree().process_frame
 	_build_timers()
 	set_meta("staged_build_done", true)   # 主场景等待此标记后才发出 world_ready
 
