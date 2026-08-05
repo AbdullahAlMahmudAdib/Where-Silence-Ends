@@ -1,15 +1,17 @@
 extends SceneTree
 ## 全村停电/单户复明联动验证（headless）：
 ## A 开局全部房屋窗户齐亮（呼吸/闪烁，含红灯笼户 4 窗）/
-## B 全巷断电（ambience._blackout_lights 等价玩家走到第二盏路灯）→ 全村窗户全灭
-##   （所有房屋 steady=0，红灯笼户红灯笼/门口闪灯全灭，路灯熄灭）/
-## C 院门打开 → 红灯笼户保持黑暗（敲门前的整村停电状态不变，不再复明）/
-## D 敲门 → 仅红灯笼户亮起（窗户锁定 1.7 + 门口闪灯稳定 + 红灯笼复明），
-##   其他房屋窗户保持黑暗 /
+## B 全巷断电（ambience._blackout_lights 等价玩家走到第二盏路灯）→ 全村窗户真黑
+##   （lit=false + emission 归零 + albedo 压成不透明纯黑——只断 steady 不算黑窗，
+##   UNSHADED 材质 emission 归零后 albedo 仍可见）/ 红灯笼/门口闪灯全灭 /
+## C 院门打开 → 红灯笼户保持黑暗（敲门前不提前复明）/
+## D 敲门 → 仅红灯笼户亮起（窗户 lit=true 锁定 1.7 + 门口闪灯稳定 + 红灯笼复明），
+##   其他房屋窗户保持黑窗 /
 ## E 路灯保持熄灭（永不复活，红灯笼户复明不影响路灯）。
 ## 运行：godot --headless --path <project> --script res://tools/house_light_blackout_test.gd
 
 const LightFlickerScript := preload("res://scripts/light_flicker.gd")
+const WindowGlowScript := preload("res://scripts/window_glow.gd")
 
 var main: Node
 var world: Node
@@ -31,19 +33,29 @@ func _make_probe(dur: float = 0.8) -> AudioStreamWAV:
 	w.data = data
 	return w
 
-## 指定房屋所有窗户的 steady_level 列表
-func _steadies(h: Node3D) -> Array:
+## 指定房屋所有窗户 glow 的真实状态列表：[lit, steady_level, emission_mult, albedo]
+func _glow_states(h: Node3D) -> Array:
 	var out := []
 	for c in h.get_children():
-		if c.get("steady_level") != null:
-			out.append(float(c.get("steady_level")))
+		if c.get_script() == WindowGlowScript:
+			var m: StandardMaterial3D = c.get("mat")
+			out.append([bool(c.get("lit")), float(c.get("steady_level")),
+				m.emission_energy_multiplier, m.albedo_color])
 	return out
 
-## 全部房屋是否都满足断言（任一窗口 steady 不匹配即失败）
-func _all_houses_steady(eq: float) -> bool:
+## 全部房屋窗户是否都满足"黑窗"（lit=false + emission≈0 + albedo 纯黑不透明）
+func _all_windows_black() -> bool:
 	for h in world.houses:
-		for s in _steadies(h as Node3D):
-			if s != eq:
+		for s in _glow_states(h as Node3D):
+			if s[0] or s[2] > 0.01 or s[3].r > 0.01 or s[3].g > 0.01 or s[3].b > 0.01 or s[3].a < 0.99:
+				return false
+	return true
+
+## 全部房屋窗户是否都满足"亮窗"（lit=true + albedo 暖黄）
+func _all_windows_lit() -> bool:
+	for h in world.houses:
+		for s in _glow_states(h as Node3D):
+			if not s[0] or s[3].r < 0.9:
 				return false
 	return true
 
@@ -62,33 +74,27 @@ func _initialize() -> void:
 	var lm: StandardMaterial3D = world.special_lantern_mat
 	var ll: OmniLight3D = world.special_lantern_light
 
-	# ---- 测试 A：开局全村窗户齐亮 ----
-	var ws := _steadies(house)
-	var all_breathe := true
+	# ---- 测试 A：开局全村窗户齐亮（lit=true + 暖黄 albedo，呼吸/闪烁）----
+	var ws := _glow_states(house)
+	var all_lit := true
 	for s in ws:
-		if s != -1.0:
-			all_breathe = false
-	var village_breathe := _all_houses_steady(-1.0)
-	print("HOUSE A: 开局 红灯笼户窗户=%d 全呼吸=%s 全村窗户全呼吸=%s 红灯笼emission=%.1f light=%.2f 闪灯off=%s" % [
-		ws.size(), str(all_breathe), str(village_breathe), lm.emission_energy_multiplier, ll.light_energy, str(flicker.get("_off"))])
-	if ws.size() != 4 or not all_breathe or not village_breathe or lm.emission_energy_multiplier < 1.5 or ll.light_energy < 0.5 or bool(flicker.get("_off")):
+		if not s[0] or s[3].r < 0.9:
+			all_lit = false
+	print("HOUSE A: 开局 红灯笼户窗户=%d 全亮=%s 全村全亮=%s 红灯笼emission=%.1f light=%.2f 闪灯off=%s" % [
+		ws.size(), str(all_lit), str(_all_windows_lit()), lm.emission_energy_multiplier, ll.light_energy, str(flicker.get("_off"))])
+	if ws.size() != 4 or not all_lit or not _all_windows_lit() or lm.emission_energy_multiplier < 1.5 or ll.light_energy < 0.5 or bool(flicker.get("_off")):
 		print("HOUSE FAIL A: 开局灯光状态异常")
 		quit(1)
 		return
 
-	# ---- 测试 B：全巷断电 → 全村窗户全灭（等 2.5s 路灯动画 + 断电联动完成）----
+	# ---- 测试 B：全巷断电 → 全村窗户真黑（等 2.5s 路灯动画 + 断电联动完成）----
 	main.ambience._blackout_lights()
 	await create_timer(4.0, true).timeout
-	ws = _steadies(house)
-	var all_off := true
-	for s in ws:
-		if s != 0.0:
-			all_off = false
-	var village_off := _all_houses_steady(0.0)
-	print("HOUSE B: 断电后 红灯笼户窗户全灭=%s 全村窗户全灭=%s 红灯笼emission=%.1f light=%.2f 闪灯off=%s" % [
-		str(all_off), str(village_off), lm.emission_energy_multiplier, ll.light_energy, str(flicker.get("_off"))])
-	if not all_off or not village_off or lm.emission_energy_multiplier > 0.01 or ll.light_energy > 0.01 or not bool(flicker.get("_off")):
-		print("HOUSE FAIL B: 断电后全村窗户/红灯笼户灯光未全灭")
+	var all_black := _all_windows_black()
+	print("HOUSE B: 断电后 红灯笼户全黑=%s 全村窗户真黑=%s 红灯笼emission=%.1f light=%.2f 闪灯off=%s" % [
+		str(all_black), str(all_black), lm.emission_energy_multiplier, ll.light_energy, str(flicker.get("_off"))])
+	if not all_black or lm.emission_energy_multiplier > 0.01 or ll.light_energy > 0.01 or not bool(flicker.get("_off")):
+		print("HOUSE FAIL B: 断电后全村窗户/红灯笼户灯光未真黑（贴图仍发黄）")
 		quit(1)
 		return
 
@@ -96,19 +102,18 @@ func _initialize() -> void:
 	main.vase_throw.set("courtyard_gate_opened", true)
 	main.vase_throw.courtyard_gate_opened_signal.emit()
 	await create_timer(0.5, true).timeout
-	ws = _steadies(house)
-	all_off = true
-	for s in ws:
-		if s != 0.0:
-			all_off = false
-	print("HOUSE C: 开门后 红灯笼户仍全灭=%s 红灯笼emission=%.1f light=%.2f（应保持黑暗）" % [
-		str(all_off), lm.emission_energy_multiplier, ll.light_energy])
-	if not all_off or lm.emission_energy_multiplier > 0.01 or ll.light_energy > 0.01:
+	var special_still_black := true
+	for s in _glow_states(house):
+		if s[0] or s[2] > 0.01 or s[3].r > 0.01:
+			special_still_black = false
+	print("HOUSE C: 开门后 红灯笼户仍全黑=%s 红灯笼emission=%.1f light=%.2f（应保持黑暗）" % [
+		str(special_still_black), lm.emission_energy_multiplier, ll.light_energy])
+	if not special_still_black or lm.emission_energy_multiplier > 0.01 or ll.light_energy > 0.01:
 		print("HOUSE FAIL C: 院门打开后红灯笼户被提前复明")
 		quit(1)
 		return
 
-	# ---- 测试 D：敲门 → 仅红灯笼户亮起（其他房屋保持黑暗）----
+	# ---- 测试 D：敲门 → 仅红灯笼户亮起（其他房屋保持黑窗）----
 	main.girl_reveal.dialogue_line1_stream = _make_probe(0.8)
 	main.girl_reveal.dialogue_line2_stream = _make_probe(0.8)
 	main.girl_reveal.dialogue_line3_stream = _make_probe(0.8)
@@ -118,21 +123,23 @@ func _initialize() -> void:
 	while t2 < 3.0 and not bool(main.girl_reveal.get("house_lit")):
 		await create_timer(0.05, true).timeout
 		t2 += 0.05
-	ws = _steadies(house)
-	var locked := true
-	for s in ws:
-		if s != 1.7:
-			locked = false
+	var special_locked := true
+	var special_lit := true
+	for s in _glow_states(house):
+		if s[1] != 1.7 or not s[0] or s[3].r < 0.9:
+			special_locked = false
+		if not s[0]:
+			special_lit = false
 	var others_dark := true
 	for h in world.houses:
 		if h == house:
 			continue
-		for s in _steadies(h as Node3D):
-			if s != 0.0:
+		for s in _glow_states(h as Node3D):
+			if s[0] or s[2] > 0.01 or s[3].r > 0.01:
 				others_dark = false
-	print("HOUSE D: 敲门后 红灯笼户窗户锁定1.7=%s 闪灯broken=%s off=%s energy=%.2f 红灯笼emission=%.1f light=%.2f 其他房屋保持黑暗=%s" % [
-		str(locked), str(flicker.get("broken")), str(flicker.get("_off")), (flicker as OmniLight3D).light_energy, lm.emission_energy_multiplier, ll.light_energy, str(others_dark)])
-	if not locked or bool(flicker.get("broken")) or bool(flicker.get("_off")) or (flicker as OmniLight3D).light_energy <= 0.01 \
+	print("HOUSE D: 敲门后 红灯笼户窗户锁定1.7且亮=%s 闪灯broken=%s off=%s energy=%.2f 红灯笼emission=%.1f light=%.2f 其他房屋保持黑窗=%s" % [
+		str(special_locked), str(flicker.get("broken")), str(flicker.get("_off")), (flicker as OmniLight3D).light_energy, lm.emission_energy_multiplier, ll.light_energy, str(others_dark)])
+	if not special_locked or not special_lit or bool(flicker.get("broken")) or bool(flicker.get("_off")) or (flicker as OmniLight3D).light_energy <= 0.01 \
 			or lm.emission_energy_multiplier < 1.5 or ll.light_energy < 0.5 or not others_dark:
 		print("HOUSE FAIL D: 敲门后灯光未按'仅红灯笼户'亮起")
 		quit(1)

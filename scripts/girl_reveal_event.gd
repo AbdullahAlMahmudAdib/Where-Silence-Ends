@@ -204,15 +204,19 @@ func _play_knock() -> void:
 	_knock_player.play()
 
 
-## 房屋灯光亮起：只点亮挂红灯笼的房屋——所有窗户锁定稳定亮光 +
-## 门口灯泡停止闪烁 + 红灯笼复明（world.light_lantern_house，只动该户节点列表）。
-## 其他房屋保持停电黑暗，路灯永不复活。
+## 房屋灯光亮起：只点亮挂红灯笼的房屋——所有窗户锁定稳定亮光并解除断电黑窗
+## （set_lit(true)）+ 门口灯泡停止闪烁 + 红灯笼复明（world.light_lantern_house，
+## 只动该户节点列表）。其他房屋保持停电黑暗，路灯永不复活。
 func _lights_on() -> void:
 	if _house == null:
 		return
+	var lit_count := 0
 	for c in _house.get_children():
 		if c.get_script() == WindowGlowScript:
-			c.set("steady_level", LIGHT_ON_ENERGY)
+			c.set("steady_level", LIGHT_ON_ENERGY)   # 先锁定亮度……
+			if c.has_method("set_lit"):
+				c.set_lit(true)                      # ……再解除黑窗（避免一帧呼吸亮度）
+			lit_count += 1
 		elif c.get_script() == LightFlickerScript and bool(c.get("broken")):
 			if c.has_method("revive"):
 				c.revive()   # 若曾随路灯断电（_off 已置位）先复活，再转稳定
@@ -221,7 +225,7 @@ func _lights_on() -> void:
 		var world: Node = main.get("world")
 		if world.has_method("light_lantern_house"):
 			world.light_lantern_house()   # 仅红灯笼复明（明确节点列表）
-	print("[GirlReveal] 红灯笼户灯光亮起（窗户锁定 %.1f + 门口灯泡稳定 + 红灯笼）" % LIGHT_ON_ENERGY)
+	print("[GirlReveal] 红灯笼户灯光亮起（%s：%d 扇窗锁定 %.1f + 门口灯泡稳定 + 红灯笼）" % [_house.name, lit_count, LIGHT_ON_ENERGY])
 
 
 ## 显影：剪影出现在红灯笼户一层闪灯窗，然后开口

@@ -58,6 +58,9 @@ var special_lantern_light: OmniLight3D       # 红灯笼灯光（断电/复明�
 var special_window: Node3D       # 该户一层第一扇窗（闪灯窗，最终阶段女儿剪影位）
 var special_window_glow: Node3D  # 该窗的 WindowGlow（女儿出现后停闪）
 var courtyard_gate: Node3D       # 院墙门（CourtyardGate，红灯笼户正对处）
+var window_glows: Array = []          # 统一注册表：全村窗户亮光（每扇窗一个 WindowGlow，
+	                                  # 全巷断电 set_lit(false) / 敲门后单户恢复都从这里驱动）
+var house_glow_counts: Dictionary = {}  # 房屋 → 该户窗户 glow 数量（调试/验收报告用）
 var _t := 0.0
 
 
@@ -74,6 +77,7 @@ func build() -> void:
 	_build_left_grass()
 	_build_world_boundaries()
 	_build_moon()
+	_report_window_glow_registry()
 	var leaves: Node3D = LeafSystemScript.new()
 	add_child(leaves)
 
@@ -130,6 +134,7 @@ func build_stages() -> Array:
 
 func _build_moon_and_leaves() -> void:
 	_build_moon()
+	_report_window_glow_registry()
 	var leaves: Node3D = LeafSystemScript.new()
 	add_child(leaves)
 
@@ -610,6 +615,7 @@ func _add_window_glows(house: Node3D, wh: Array, is_special: bool) -> void:
 		var wy := fl * 3.3 + 1.8
 		for wz in win_zs:
 			var q := MeshInstance3D.new()
+			q.name = "WindowQuad%d" % wi
 			var qm := PlaneMesh.new()
 			qm.orientation = PlaneMesh.FACE_Z   # 竖直面（默认 FACE_Y 水平会躺倒成"垂直于墙的横条"）
 			qm.size = Vector2(1.15, 1.35)
@@ -626,9 +632,13 @@ func _add_window_glows(house: Node3D, wh: Array, is_special: bool) -> void:
 			q.rotation.y = -PI / 2.0  # 面向 -x（朝路）
 			house.add_child(q)
 			var glow: Node3D = WindowGlowScript.new()
+			glow.name = "WindowGlow%d" % wi
 			glow.mat = mat
+			glow.base_albedo = mat.albedo_color   # 捕获亮窗反照率（断电黑窗后恢复用）
 			glow.flicker = is_special and fl == 0 and wi == 0
 			house.add_child(glow)
+			window_glows.append(glow)                          # 统一注册：断电全灭/单户恢复都走注册表
+			house_glow_counts[house] = house_glow_counts.get(house, 0) + 1
 			if is_special and fl == 0 and wi == 0:
 				special_window = q          # 最终阶段女儿剪影位
 				special_window_glow = glow
@@ -731,20 +741,27 @@ func _build_special_house(house: Node3D, wh: Array) -> void:
 
 # ---------- 全村供电控制（全巷断电全灭 / 敲门后仅红灯笼户复明）----------
 ## 断电时序（ambience._blackout_lights，玩家走到第二盏路灯时）：
-##   set_village_power(false)：全村房屋窗户全灭 + 所有门口/门廊灯断电 + 红灯笼灭。
+##   set_village_power(false)：window_glows 注册表逐扇 set_lit(false) 强制黑窗
+##   （emission 归零 + albedo 压黑）+ 所有门口/门廊灯断电 + 红灯笼灭。
 ## 敲门时序（girl_reveal._lights_on）：
-##   红灯笼户窗户锁定稳定亮光（steady_level=1.7）+ 门口闪灯复活转稳定 +
-##   light_lantern_house()（仅红灯笼复明）——其他房屋保持停电黑暗，路灯永不复活。
+##   红灯笼户窗户锁定稳定亮光（steady_level=1.7）并 set_lit(true) 解除黑窗 +
+##   门口闪灯复活转稳定 + light_lantern_house()（仅红灯笼复明）——
+##   其他房屋保持停电黑暗，路灯永不复活。
 
 ## 全村断电（powered=false）/恢复（powered=true，游戏流程中不调用恢复全村的函数）。
-## 每扇窗户的 StandardMaterial3D 都是独立创建的（不共享），steady_level 只影响
-## 自己的材质；挂 LightFlicker 的灯（路灯/门口闪灯）调用 blackout()（幂等）。
+## 统一入口：window_glows 注册表逐扇 set_lit——false 时 emission 归零 + albedo 压成
+## 不透明纯黑（UNSHADED 材质只关 emission 不够，albedo 仍直接可见，必须一起压黑）；
+## 每扇窗户的 StandardMaterial3D 都是独立创建的（不共享），单户恢复互不影响；
+## 挂 LightFlicker 的灯（路灯/门口闪灯）调用 blackout()/revive()（幂等）。
 func set_village_power(powered: bool) -> void:
+	var turned := 0
+	for g in window_glows:
+		if g.has_method("set_lit"):
+			g.set_lit(powered)
+			turned += 1
 	for h in houses:
 		for c in h.get_children():
-			if c.get_script() == WindowGlowScript:
-				c.set("steady_level", -1.0 if powered else 0.0)
-			elif c.get_script() == LightFlickerScript:
+			if c.get_script() == LightFlickerScript:
 				if powered:
 					if c.has_method("revive"):
 						c.revive()
@@ -754,7 +771,7 @@ func set_village_power(powered: bool) -> void:
 		special_lantern_mat.emission_energy_multiplier = 1.6 if powered else 0.0
 	if special_lantern_light != null:
 		special_lantern_light.light_energy = 0.55 if powered else 0.0
-	print("[World] 全村供电%s（%d 户窗户%s）" % ["恢复" if powered else "切断", houses.size(), "复明" if powered else "全灭"])
+	print("[World] 全村供电%s：%d/%d 扇窗户%s（%d 户）" % ["恢复" if powered else "切断", turned, window_glows.size(), "复明" if powered else "黑窗", houses.size()])
 
 
 ## 敲门后只点亮挂红灯笼的房屋：只操作该户明确节点列表（红灯笼材质+灯光），
@@ -765,6 +782,36 @@ func light_lantern_house() -> void:
 	if special_lantern_light != null:
 		special_lantern_light.light_energy = 0.55
 	print("[World] 红灯笼复明（敲门后，仅红灯笼户）")
+
+
+## 调试/验收报告：统一注册的房屋与窗户数量、每户窗数、未注册的发光面片检查。
+## 建房全部完成后调用一次（build() 与 build_stages 末段 _build_moon_and_leaves 均触发）。
+## 发光面片白名单外的才是漏注册（红灯笼 body 用 special_lantern_mat，另行直控）。
+func _report_window_glow_registry() -> void:
+	var glow_mats := {}
+	for g in window_glows:
+		if g.mat != null:
+			glow_mats[g.mat] = true
+	var unreg: Array = []
+	for h in houses:
+		for c in h.get_children():
+			if c is MeshInstance3D and c.mesh != null:
+				var ms: Array = []
+				if c.material_override != null:
+					ms.append(c.material_override)
+				for s in c.mesh.get_surface_count():
+					ms.append(c.mesh.surface_get_material(s))
+				for m in ms:
+					if m is StandardMaterial3D and m.emission_enabled \
+							and m != special_lantern_mat and not glow_mats.has(m):
+						unreg.append("%s:%s" % [h.name, c.name])
+						break
+	var per_house: Array = []
+	for h in houses:
+		per_house.append("%s=%d" % [h.name, house_glow_counts.get(h, 0)])
+	print("[World] 窗户亮光统一注册：%d 户 / %d 扇窗（%s）；未注册发光面片 %d%s" % [
+		houses.size(), window_glows.size(), ", ".join(per_house),
+		unreg.size(), "" if unreg.is_empty() else " -> " + str(unreg)])
 
 
 ## 门前石板路（几块石板从门口铺到墙边）
