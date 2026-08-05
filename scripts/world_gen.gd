@@ -59,7 +59,7 @@ var special_window: Node3D       # 该户一层第一扇窗（闪灯窗，最终
 var special_window_glow: Node3D  # 该窗的 WindowGlow（女儿出现后停闪）
 var courtyard_gate: Node3D       # 院墙门（CourtyardGate，红灯笼户正对处）
 var window_glows: Array = []          # 统一注册表：全村窗户亮光（每扇窗一个 WindowGlow，
-	                                  # 全巷断电 set_lit(false) / 敲门后单户恢复都从这里驱动）
+									  # 全巷断电 set_lit(false) / 敲门后单户恢复都从这里驱动）
 var house_glow_counts: Dictionary = {}  # 房屋 → 该户窗户 glow 数量（调试/验收报告用）
 var _t := 0.0
 

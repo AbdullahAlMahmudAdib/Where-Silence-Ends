@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="131" viewBox="0 0 64 131">
+  <!-- 灯芯发光点（与 lamp_icon.svg 完全同坐标系，作为独立层叠加在灯芯位置）。
+       由 main_menu.gd 随闪烁同步调 modulate：熄灭时灯芯一起变黑 -->
+  <circle cx="20" cy="56" r="4" fill="#d99a4e" stroke="none"/>
+</svg>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="131" viewBox="0 0 64 131">
+  <!-- 路灯图标（项目原创，风格与主界面一致：细线、克制、暖灰）。
+       杆在右、灯头朝左（面向标题方向）；灯芯暖色点在 (20,56)，光源应跟随此点。
+       viewBox 高 131（原 96 + 35）：等比渲染 110×225 时灯芯位置不变，仅灯杆向下延长 60px -->
+  <g fill="none" stroke="#b8b2a6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <line x1="54" y1="131" x2="54" y2="42"/>
+    <line x1="54" y1="42" x2="14" y2="42"/>
+    <path d="M14 42 v4 q0 4 4 6 h4"/>
+  </g>
+  <circle cx="20" cy="56" r="4" fill="#d99a4e" stroke="none"/>
+</svg>

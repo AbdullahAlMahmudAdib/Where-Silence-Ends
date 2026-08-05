@@ -36,6 +36,8 @@ const MENU_ANCHOR_Y := 0.44   # 垂直中心：居中略偏上（0.5 = 正中）
 const AudioSynthScript := preload("res://scripts/audio_synth.gd")
 const GAME_SCENE := "res://main.tscn"
 const LANG_ICON := "res://localization/language_icon.svg"
+const LAMP_ICON := "res://localization/lamp_icon.svg"
+const BULB_ICON := "res://localization/bulb_icon.svg"   # 灯芯发光层（随闪烁调 modulate）
 
 var _title_label: Label
 var _menu_column: Control          # 菜单整列（水平居中的载体）
@@ -62,6 +64,17 @@ var _quit_yes_btn: Button
 var _quit_no_btn: Button
 var _fade: ColorRect
 
+# ---- 标题路灯（恐怖氛围）----
+var _title_text_width: float = 0.0    # 当前语言标题文字宽（路灯定位用，_apply_title_font 维护）
+var _title_shader: ShaderMaterial     # 标题受光 shader（uniform: light_local_pos / light_energy）
+var _lamp_visual: TextureRect         # 路灯图形（标题右侧，位置随标题同步）
+var _bulb_visual: TextureRect         # 灯芯发光层（与路灯重叠，modulate 随闪烁明暗）
+var _lamp_world_pos := Vector2.ZERO   # 路灯灯芯世界坐标（_sync_lamp_positions 维护）
+var _flick_t := 0.0                   # 距下一次闪烁事件的时间
+var _flick_target := 1.0              # 当前目标亮度
+var _flick_cur := 1.0                 # 实际亮度（向目标趋近，含灯丝微抖）
+var _flick_rng := RandomNumberGenerator.new()
+
 var _amb_rain: AudioStreamPlayer
 var _amb_wind: AudioStreamPlayer
 var _amb_thunder: AudioStreamPlayer
@@ -79,6 +92,12 @@ func _ready() -> void:
 	_refresh_texts()   # 首次按当前语言填词（build 时 tr() 已取当前语言，此处统一入口）
 	Settings.language_changed.connect(_refresh_texts)
 	call_deferred("_finish_ready")
+
+
+## 每帧：路灯闪烁 + 图形/光源跟随标题（标题位置只在布局/语言变化时改变，同步成本极低）
+func _process(delta: float) -> void:
+	_update_lamp_flicker(delta)
+	_sync_lamp_positions()
 
 
 func _finish_ready() -> void:
@@ -170,6 +189,9 @@ func _apply_title_font() -> void:
 	var size := 156 if Settings.locale == "zh_CN" else 92
 	_title_label.add_theme_font_override("font", _font(FONT_TITLE, size, size * 16 / 104))
 	_title_label.add_theme_font_size_override("font_size", size)
+	if _title_label.text != "":   # 文字已在时记录宽度（路灯定位用）；首次由 _refresh_texts 触发
+		_title_text_width = _title_label.get_theme_font("font").get_string_size(
+			_title_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 
 
 func _make_label(text: String, font: FontVariation, color: Color) -> Label:
@@ -283,6 +305,11 @@ func _build_title_and_buttons() -> void:
 	full.add_child(content)
 	_menu_column = content
 
+	# 标题像 3D 招牌一样与路灯互动（shader 驱动，见 title_light.gdshader）：
+	# 亮度 = 文字色 × (冷色环境光 + 暖色路灯 × 距离衰减)——灯灭时只剩暗冷光，灯亮时右侧被暖光扫亮。
+	# 不用引擎 2D 光照：PointLight2D 对本构建的 Label 不生效（像素实测），shader 计算确定可控。
+	_title_shader = ShaderMaterial.new()
+	_title_shader.shader = load("res://scripts/ui/title_light.gdshader")
 	_title_label = Label.new()
 	_title_label.name = "TitleLabel"
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER   # 标题文字中心 = 列中心
@@ -293,10 +320,13 @@ func _build_title_and_buttons() -> void:
 	_title_label.add_theme_constant_override("shadow_offset_y", 8)
 	_title_label.custom_minimum_size = Vector2(0, 170)   # 156 号字行高：防跨语言切换布局抖动；宽度随文字自适应
 	_title_label.modulate.a = 0.0
+	_title_label.material = _title_shader
 	content.add_child(_title_label)
 	# 启动淡入（约 0.5~1s 内）
 	var tw := create_tween()
 	tw.tween_property(_title_label, "modulate:a", 1.0, 0.8).set_trans(Tween.TRANS_SINE)
+
+	_build_lamp()
 
 	var spacer := Control.new()
 	spacer.custom_minimum_size = Vector2(0, 62)
@@ -355,6 +385,73 @@ func _build_title_and_buttons() -> void:
 	quit_btn.pressed.connect(_on_quit_pressed)
 	buttons.add_child(_menu_row(quit_btn, "RowQuit", true))
 	_menu_buttons.append(quit_btn)
+
+
+# ---------- 标题路灯（恐怖氛围）----------
+## 标题右侧的闪烁路灯：图形 + 受光 shader（title_light.gdshader）。
+## 亮度 = 文字色 × (环境光 + 路灯 × 平方距离衰减) —— 右亮左暗的方向感，
+## 闪烁由 _update_lamp_flicker 驱动 light_energy uniform。
+## 路灯图形与光源位置每帧跟随标题文字右侧（_sync_lamp_positions），中英切换/缩放不漂移。
+func _build_lamp() -> void:
+	# 路灯图形（细线风格，与语言图标一致；灯芯暖点 = 光源世界位置）
+	_lamp_visual = TextureRect.new()
+	_lamp_visual.name = "LampIcon"
+	_lamp_visual.texture = load(LAMP_ICON)
+	_lamp_visual.custom_minimum_size = Vector2(110, 225)   # 高杆：杆向下延长 60px（用户要求），灯芯位置不变
+	_lamp_visual.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_lamp_visual)
+	# 灯芯发光层：同尺寸同位置完全重叠（bulb_icon.svg 与 lamp_icon.svg 同坐标系），
+	# modulate 随 _flick_cur 同步——熄灭时灯芯一起变黑
+	_bulb_visual = TextureRect.new()
+	_bulb_visual.name = "BulbIcon"
+	_bulb_visual.texture = load(BULB_ICON)
+	_bulb_visual.custom_minimum_size = _lamp_visual.custom_minimum_size
+	_bulb_visual.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_bulb_visual)
+	_flick_rng.randomize()
+
+
+## 路灯闪烁：随机事件驱动——正常亮段 / 短闪灭（常见）/ 双闪 / 长灭（罕见，最瘆人）。
+## 能量向目标快速趋近 + 高频微抖模拟灯丝；写入 shader uniform，标题随之明暗。
+func _update_lamp_flicker(delta: float) -> void:
+	if _title_shader == null:
+		return
+	_flick_t -= delta
+	if _flick_t <= 0.0:
+		var r := _flick_rng.randf()
+		if r < 0.55:                       # 正常段
+			_flick_target = _flick_rng.randf_range(0.95, 1.15)
+			_flick_t = _flick_rng.randf_range(0.4, 1.6)
+		elif r < 0.85:                     # 短闪灭（常见）
+			_flick_target = _flick_rng.randf_range(0.25, 0.5)
+			_flick_t = _flick_rng.randf_range(0.06, 0.18)
+		elif r < 0.97:                     # 双闪（连续短灭，靠概率自然连出）
+			_flick_target = _flick_rng.randf_range(0.2, 0.35)
+			_flick_t = 0.06
+		else:                              # 长灭（罕见）
+			_flick_target = _flick_rng.randf_range(0.08, 0.2)
+			_flick_t = _flick_rng.randf_range(0.35, 0.9)
+	var hum := 0.97 + 0.03 * sin(Time.get_ticks_msec() * 0.08)   # 灯丝感微抖
+	_flick_cur = lerpf(_flick_cur, _flick_target * hum, clampf(delta * 20.0, 0.0, 1.0))
+	_title_shader.set_shader_parameter("light_energy", _flick_cur)
+	if _bulb_visual != null:
+		_bulb_visual.modulate = Color(_flick_cur, _flick_cur, _flick_cur)   # 灯芯与光照同步明暗
+
+
+## 路灯图形与 shader 光源位置跟随标题文字右侧（标题居中不变，文字宽度随语言变化）
+func _sync_lamp_positions() -> void:
+	if _title_label == null or _lamp_visual == null:
+		return
+	var tr := _title_label.get_global_rect()
+	var cx := tr.position.x + tr.size.x * 0.5
+	var cy := tr.position.y + tr.size.y * 0.5
+	var lamp_x := cx + _title_text_width * 0.5 + 34
+	_lamp_visual.position = Vector2(lamp_x, cy - 160)   # 高杆俯照：路灯整体在标题上方（用户要求再上移 120px）
+	_bulb_visual.position = _lamp_visual.position       # 灯芯层与路灯完全重叠
+	# 灯芯在 SVG 中位于 (20,56)/64×96 → 110×165 纹理中 (34.4, 96.2)；光源跟随灯芯（灯头朝左面向标题）
+	_lamp_world_pos = _lamp_visual.position + Vector2(34.4, 96.2)
+	# shader 的 VERTEX 即画布空间坐标（实测），直接传灯芯画布坐标
+	_title_shader.set_shader_parameter("light_world_pos", _lamp_world_pos)
 
 
 ## 一行 = HBoxContainer（主按钮 296 + 间距 8 + 右侧 48 槽位 = 352 总宽，与上下行一致）。
