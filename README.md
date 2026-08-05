@@ -23,6 +23,7 @@ The player walks along a rural Chinese lane through a heavy storm at night. Stre
 - No combat, no chases, no complex inventory
 - Simplified Chinese and English support
 - The girl's voice lines remain in Chinese; English mode provides English subtitles
+- Volume settings (Master / Ambient / Effects) persist across sessions, from both the main-menu settings and the in-game pause menu
 
 ## Download and Play
 
@@ -60,6 +61,8 @@ Download the latest Windows build from [GitHub Releases](../../releases/latest).
 4. Wait for the initial resource import to finish.
 5. Run the project.
 
+> **First launch note** — the ambient sounds (wind, rain, thunder, crickets) are procedurally synthesized in-engine. The first launch generates them and can take 1–2 minutes on slower machines; the loading bar staying at 100% while the audio finishes is normal. Results are cached under `user://audio_cache/`, so later launches load in seconds.
+
 Running the game does not require the DeepSeek API, the Anthropic API, Blender, or any online AI service.
 
 ## Technical Information
@@ -71,6 +74,7 @@ Running the game does not require the DeepSeek API, the Anthropic API, Blender, 
 - 3D Asset Workflow: Blender
 - Localization: Simplified Chinese / English
 - 3D spatial audio
+- Procedurally synthesized ambient audio, cached to disk (`user://audio_cache/`) after the first launch
 - Procedural environment construction
 - Dynamic rain, fog, lightning, and lighting events
 
