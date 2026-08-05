@@ -133,18 +133,6 @@ func _finish_ready() -> void:
 		if not is_instance_valid(self) or _music == null or _music_faded_out:
 			return
 		_fade_in_music()
-	# —— 临时：水平居中调试输出（验收后删除）——
-	if _menu_column != null:
-		var viewport_center_x: float = get_viewport_rect().size.x * 0.5
-		var menu_center_x: float = _menu_column.get_global_rect().get_center().x
-		var center_error: float = menu_center_x - viewport_center_x
-		print("CENTER DEBUG: viewport_center_x=%.1f menu_center_x=%.1f center_error=%.2f" \
-			% [viewport_center_x, menu_center_x, center_error])
-		print("RECT DEBUG: 标题=%s 列=%s 按钮组=%s 行Start=%s 行Quit=%s" \
-			% [str(_title_label.get_global_rect()), str(_menu_column.get_global_rect()),
-				str(get_node_or_null("FullScreenCenter/MenuColumn/MenuButtons").get_global_rect() if get_node_or_null("FullScreenCenter/MenuColumn/MenuButtons") else Rect2()),
-				str(get_node_or_null("FullScreenCenter/MenuColumn/MenuButtons/RowStart").get_global_rect() if get_node_or_null("FullScreenCenter/MenuColumn/MenuButtons/RowStart") else Rect2()),
-				str(get_node_or_null("FullScreenCenter/MenuColumn/MenuButtons/RowQuit").get_global_rect() if get_node_or_null("FullScreenCenter/MenuColumn/MenuButtons/RowQuit") else Rect2())])
 
 
 ## 语言切换统一刷新入口（Settings.language_changed(locale) 触发；全部文字走 tr()）
@@ -473,7 +461,7 @@ func _sync_lamp_positions() -> void:
 	var lamp_x := cx + _title_text_width * 0.5 + 34
 	_lamp_visual.position = Vector2(lamp_x, cy - 160)   # 高杆俯照：路灯整体在标题上方（用户要求再上移 120px）
 	_bulb_visual.position = _lamp_visual.position       # 灯芯层与路灯完全重叠
-	# 灯芯在 SVG 中位于 (20,56)/64×96 → 110×165 纹理中 (34.4, 96.2)；光源跟随灯芯（灯头朝左面向标题）
+	# 灯芯在 SVG 中位于 (20,56)/64×131 → 等比渲染 110×225 纹理中 (34.4, 96.2)（高杆仅灯杆向下延长，灯芯位置不变）；光源跟随灯芯（灯头朝左面向标题）
 	_lamp_world_pos = _lamp_visual.position + Vector2(34.4, 96.2)
 	# shader 的 VERTEX 即画布空间坐标（实测），直接传灯芯画布坐标
 	_title_shader.set_shader_parameter("light_world_pos", _lamp_world_pos)

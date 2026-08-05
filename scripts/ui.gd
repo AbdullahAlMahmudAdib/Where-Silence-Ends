@@ -407,12 +407,19 @@ func _build_pause() -> void:
 
 	box.add_child(_spacer(18))
 
-	# 音量
-	for cfg in [["SETTINGS_MASTER_VOLUME", "Master"], ["PAUSE_ENV", "Ambient"], ["PAUSE_SFX", "Effects"]]:
+	# 音量：与主菜单设置面板共用同一套 Settings 字段/存储（user://settings.cfg，
+	# 跨会话持久化；主菜单改动后暂停菜单打开显示相同数值）。
+	# 总线映射不变：Master → Master 总线、Ambient → Ambient 总线、Effects → Effects 总线
+	for cfg in [["master_volume", "set_master_volume", "SETTINGS_MASTER_VOLUME"],
+			["ambience_volume", "set_ambience_volume", "PAUSE_ENV"],
+			["effects_volume", "set_effects_volume", "PAUSE_SFX"]]:
+		var field: String = cfg[0]
+		var setter: String = cfg[1]
+		var label_key: String = cfg[2]
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 18)
 		var lab := Label.new()
-		lab.text = tr(cfg[0])
+		lab.text = tr(label_key)
 		lab.custom_minimum_size = Vector2(110, 30)
 		lab.add_theme_font_override("font", _font(FONT_BODY, 17, 2))
 		lab.add_theme_color_override("font_color", Color(0.78, 0.76, 0.72))
@@ -422,10 +429,9 @@ func _build_pause() -> void:
 		slider.min_value = 0.0
 		slider.max_value = 1.0
 		slider.step = 0.01
-		var idx := AudioServer.get_bus_index(cfg[1])
-		slider.value = db_to_linear(AudioServer.get_bus_volume_db(idx))
+		slider.value = float(Settings.get(field))   # 权威值（Settings 已 apply 到总线）
 		slider.value_changed.connect(func(v: float):
-			AudioServer.set_bus_volume_db(idx, linear_to_db(maxf(v, 0.0001))))
+			Settings.call(setter, v))   # 立即应用总线 + 写入 settings.cfg
 		row.add_child(slider)
 		box.add_child(row)
 
@@ -528,20 +534,8 @@ func toggle_pause() -> void:
 	if _paused:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		create_tween().tween_property(_pause_panel, "modulate:a", 1.0, 0.25)
-		# —— 临时：暂停菜单水平居中调试输出（验收后删除）——
-		var box: Control = _pause_panel.get_node_or_null("FullScreenCenter/PauseMenuContent")
-		if box != null:
-			call_deferred("_print_pause_center_debug", box)
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-
-
-## 临时：暂停菜单水平居中调试（验收后删除）
-func _print_pause_center_debug(box: Control) -> void:
-	var viewport_center_x: float = get_viewport().get_visible_rect().size.x * 0.5
-	var content_center_x: float = box.get_global_rect().get_center().x
-	print("PAUSE CENTER DEBUG: viewport_center_x=%.1f content_center_x=%.1f center_error=%.2f" \
-		% [viewport_center_x, content_center_x, content_center_x - viewport_center_x])
 
 
 ## 返回标题：解除暂停 → 清空字幕 → 切回独立主界面（新实例重新开始菜单环境声，

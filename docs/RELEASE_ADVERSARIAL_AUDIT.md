@@ -39,7 +39,7 @@
 | P0 | 0 | — |
 | P1 | 1（音频协程未等待） | **已修复**（用户报障"开始游戏后卡顿"的根因） |
 | P2 | 3 | 已修复 2 项，报告 1 项 |
-| P3 | 14 | 只记录 |
+| P3 | 14 | **全部已修复**（提交 `chore: resolve release audit P3 findings`，见 §12） |
 
 ## 4. P0 问题
 
@@ -67,13 +67,15 @@
 | loading_flow_test.gd | ALL PASS（LOAD B：最长主线程停顿 175ms，加载 46-50s 完成） |
 | storm_v3_test.gd（全链） | 链路由游戏 print 完整推进（blackout→storm_active→buddha ARMED/REVEALED→whisper→vase→blood→letter）✓；测试本体在 headless 下挂起于截图 await（需显示器），非游戏缺陷 |
 | vase_throw / letter / stick / tree_key / courtyard_gate / knock_e2e | ALL PASS |
-| final_door_ending_test | FAIL D：期望名单首行《乡间小巷》（含书名号）——游戏已按"去书名号"改动使用"乡间小巷"，与 CSV 一致；**测试过期，非游戏缺陷** |
-| localization_test | FAIL A：期望标题《乡间小巷》——同上，**测试过期** |
+| final_door_ending_test | **P3 修复后 ALL PASS**（原 FAIL D 有两处：期望名单首行《乡间小巷》含书名号 + 二次开始等待窗口 1.5s < 分阶段初始化 ui 赋值时序，均已修复） |
+| localization_test | **P3 修复后 ALL PASS**（原 FAIL A 期望标题《乡间小巷》含书名号；P3 修复后又暴露两处过期断言：纸条英文跨行格式、英文名单 " / " → "\\n" 排版，均已修复） |
 | main_menu / localization 其余 / main_menu_music / subtitle | ALL PASS |
 | house_light_blackout_test（停电全窗熄灭） | ALL PASS |
 | pause_audio_check（暂停事件冻结） | PASS |
-| buddha_test / father_whisper_test | FAIL（测试 12s 轮询窗口 < 佛影 GLB 实测 18.2s 加载时间；30s 窗口 patched 副本下 spawn 通过；ARMED 轮询又因瞬态状态错过——均为测试工具时限/采样问题，游戏行为经 patched 副本与 storm_v3 全链证实正确） |
-| Release 导出 + 独立 EXE 冒烟 | 成功，无错误 |
+| buddha_test / father_whisper_test | **P3 修复后通过**（等待窗口 12s→30s、不依赖采样瞬态 ARMED、headless 截图跳过；buddha_test 完整跑通 DONE，father_whisper_test ALL PASS） |
+| main_menu_test | **P3 修复后 ALL PASS**（原 15s 卸载窗口 < 加载实际时长，放宽至 90s） |
+| storm_v3 全链 | 游戏链完整推进（blackout→storm_active→佛影 ARMED/REVEALED→淡出删除）✓；测试本体在 headless 下挂起于截图 await（需显示器），非游戏缺陷 |
+| Release 导出 + 独立 EXE 冒烟 | 成功，无错误（用户自行复核最终导出） |
 
 ## 7. 导出与资源审查
 
@@ -106,30 +108,33 @@
 ## 11. 未修复问题及原因
 
 - **P2-3 花瓶 GLB 未就绪时事件链永久跳过**（`vase_throw_controller.gd` `_start_throw` 无重试）：资源存在且已确认进入导出包，仅在缺失/损坏时触发；修复需加重试逻辑，超出"极小改动"，只报告。
-- P3 各项只记录不修改。
+- **退出期引擎级告警（残余）**：佛影 GLB 后台加载（`load_threaded_request`）在**退出时仍在进行**的场景下（游戏开始后数秒内退出），Godot 无取消 API，引擎中止加载线程时会报少量 `RefCounted` 泄漏（实测 ~10 个）。**无法在不重构加载架构的情况下完全消除**；P3-5 已消除项目自身产生的悬挂引用（未入树网格队列等），完整加载后的正常退出无任何告警。
 
-## 12. P3 记录（只记录，不修改）
+## 12. P3 处理结果（全部已修复，提交 `chore: resolve release audit P3 findings`）
 
-1. `main_menu.gd:141-147` "CENTER DEBUG / RECT DEBUG" 调试输出（每次进主菜单打印，注释已标"验收后删除"）。
-2. `ui.gd:543` "PAUSE CENTER DEBUG"（每次暂停打印）。
-3. `loading_screen.gd` 未使用变量 `_max_frame_gap_ms`。
-4. 本地对象库 121MB 不可达 blob（reflog 59f27ae），建议 `git reflog expire --expire=now --all && git gc --prune=now`。
-5. 退出时 ObjectDB 泄漏告警（5-26 个实例）——退出时仍在进行的佛影 GLB 后台加载被中止所致，良性。
-6. `vase_throw_controller.gd:316` 注释"lamp_index==3，z=59"与实际 `STICK_LAMP_INDEX=5`（z=25）不符（代码正确）。
-7. `main_menu.gd:425` 注释"110×165"与实际 `110×225` 不符。
-8. `vase_throw_controller.gd:425-426` 自赋值空操作。
-9. 导出 filter=all_resources 会把 tools/ 测试脚本与开发截图打进 PCK（建议发布预设排除 tools/ 与 blend/）。
-10. CSV 未使用键：`ITEM_STICK_ACQUIRED`、`ITEM_KEY_ACQUIRED`、`MESSAGE_DOOR_LOCKED`。
-11. `buddha_test.gd` / `father_whisper_test.gd` 12s 轮询窗口 < GLB 加载时间（18.2s）；buddha_test 的 ARMED 轮询（0.1s 间隔）会错过瞬态 ARMED 状态——测试工具需放宽窗口/改轮询信号。
-12. `final_door_ending_test` / `localization_test` 期望旧标题《乡间小巷》（含书名号）——测试过期。
-13. `project.godot` 含 `[dotnet]` 段但无 C# 代码——死配置，无害。
-14. 暂停菜单音量滑块不写 `user://settings.cfg`（不跨会话持久化；主菜单设置面板持久化）——快速调节设计。
+| # | 问题 | 处理 | 类型 |
+| --- | --- | --- | --- |
+| 1 | `main_menu.gd` CENTER/RECT DEBUG 调试输出 | 已删除（布局/居中计算未动） | 代码清理 |
+| 2 | `ui.gd` PAUSE CENTER DEBUG 调试输出 | 已删除（暂停菜单布局未动） | 代码清理 |
+| 3 | `loading_screen.gd` `_max_frame_gap_ms` | **保留**——确认被 `tools/loading_flow_test.gd` 读取（加载窗口主线程停顿权威测量，>300ms 断言），非死代码；审查判定"未使用"系只统计游戏代码所致 | 保留（审查纠偏） |
+| 4 | 本地 121MB 不可达 blob | 已执行 `git reflog expire --expire=now --all && git gc --prune=now`；fsck 确认无不可达对象（该 blob 在本轮执行前已被先前操作清理，实际回收约 1.8MB 旧 reflog/冗余）；LFS 4 对象完好 | 本地 Git 清理 |
+| 5 | 退出期 ObjectDB 泄漏告警 | `buddha_apparition_controller.gd` 新增 `_exit_tree()`：退出标志 + 停止轮询 + 释放未入树渐进网格队列 + 断开引用；完整加载后的退出**零告警**；退出时 GLB 仍在加载的场景残留引擎级 RefCounted 泄漏（见 §11） | 代码修复 |
+| 6 | `vase_throw_controller.gd:316` 木棍位置注释（lamp_index==3/z=59） | 注释更新为 `lamp_index==5，z=25`（含 330 行同名 push_warning 文本）；木棍位置/谜题逻辑未动 | 注释修复 |
+| 7 | `main_menu.gd` 尺寸注释 110×165 | 更新为 64×131 SVG 等比渲染 110×225（灯芯坐标 (34.4,96.2) 不变）；实际尺寸未动 | 注释修复 |
+| 8 | `vase_throw_controller.gd` 自赋值空操作（tree_swish/key_drop_stream） | 已删除（确认 @export 属性 + tree_key_event._ready 已有后备加载）；敲树/钥匙声音回归通过 | 代码清理 |
+| 9 | 导出 filter=all_resources 打入 tools/ 等 | `export_presets.cfg` 设置 `exclude_filter="tools/*,blend/*,docs/*,downloads/*"`；运行资源（scripts/scenes/ui/localization/assets/audio/shaders/佛像 GLB）全部保留；重新导出由用户复核 | 配置修复 |
+| 10 | CSV 未使用键 ×3 | 全仓确认无引用后删除中英文行；重新导入，`game_text.*.translation` 同步更新；localization_test 全过 | 数据清理 |
+| 11 | buddha_test/father_whisper_test 窗口与 ARMED 采样 | 等待窗口 12/15s → 30s；buddha_test 改等 `state >= ARMED`（不依赖采样瞬态）+ 记录实际加载时间 + 超时输出状态；headless 跳过截图；两者均通过 | 测试修复 |
+| 12 | final_door_ending_test/localization_test 旧标题 | 三处断言改"乡间小巷"（含 ui_title_test.gd 同款断言）；另修复两测试暴露的过期断言（英文纸条跨行、英文名单 " / "→"\\n"、D 段 ui 时序等待、main_menu_test 15s→90s 卸载窗口） | 测试修复 |
+| 13 | project.godot `[dotnet]` 段 | 确认全仓无 .cs/.csproj/C# 依赖后删除；编辑器启动/导入正常 | 配置清理 |
+| 14 | 暂停菜单音量不持久化 | `settings.gd` 新增 `effects_volume`（默认 1.0，与总线现状一致）+ `set_effects_volume()`；暂停菜单三滑块改读/写 Settings 字段（立即应用总线 + 写 user://settings.cfg）；总线映射不变（Master/Ambient/Effects）；跨会话/跨界面一致性探针验证 ALL PASS | 功能修复 |
 
 ## 13. 最终结论
 
-**READY WITH NOTES**
+**READY WITH NOTES**（P3 清理后复评）
 
-- P0 无；P1 一项（发布版开局卡顿 + 音频缺失）**已修复并验证**；P2 两项已修复、一项报告；P3 全部记录。
-- 启动、加载、主菜单、返回标题、语言切换与持久化、本地化覆盖、停电熄窗、特殊房屋状态、谜题全链、结局触发、音乐不重复/不残留均验证通过；
-- Release 导出成功，独立 EXE 冒烟通过；
+- P0 无；P1 一项（发布版开局卡顿 + 音频缺失）**已修复并验证**；P2 两项已修复、一项报告（P2-3 花瓶 GLB 缺失兜底，低风险）；**P3 14 项全部处理完成**（10 项修复/清理 + 1 项审查纠偏保留 + 1 项本地 Git 清理 + 2 项测试更新）。
+- 启动、加载、主菜单、返回标题、语言切换与持久化、本地化覆盖、停电熄窗、特殊房屋状态、谜题全链、结局触发、音乐不重复/不残留均验证通过；佛影测试（buddha_test/father_whisper_test）与旧标题测试（final_door/localization/ui_title）全部通过。
+- 佛像 GLB 已停止 Git 跟踪（`.gitignore` 精确规则 + `git rm --cached`），本地文件保留、本地 Release 导出仍包含；旧远端历史仍含该文件（本轮不重写历史）。
+- Release 导出与独立 EXE 冒烟由用户复核（导出预设已排除 tools/blend/docs/downloads）。
 - 发布前必须人工执行：`git lfs push --all origin`（新克隆缺 LFS 对象）；确认佛影素材授权（§9-5）；试玩确认修复后加载时长与开局音频（§9-2/3）。

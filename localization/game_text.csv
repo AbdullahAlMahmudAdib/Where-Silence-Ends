@@ -36,9 +36,6 @@ INTERACT_UNLOCK_GATE,[E] 用钥匙开门,[E] Unlock gate
 INTERACT_KNOCK_DOOR,[E] 敲门,[E] Knock
 INTERACT_LOCK_INSPECT,[E] 查看门锁,[E] Inspect the lock
 INTERACT_FALLBACK,交互,Interact
-MESSAGE_DOOR_LOCKED,门锁着。,It's locked.
-ITEM_STICK_ACQUIRED,获得：木棍,Acquired: Stick
-ITEM_KEY_ACQUIRED,获得：旧钥匙,Acquired: Old Key
 LETTER_CLOSE,收 起,Close
 NOTE_BODY_P1,爸爸，你还记得我们以前玩的找东西吗？,"Dad, do you remember the finding game
 we used to play?"

@@ -25,6 +25,7 @@ const BUS_MUSIC := "Music"   # 主界面背景音乐专用总线（由 Master �
 const DEFAULT_MASTER := 1.0      # 0dB：与现有项目实际平衡一致
 const DEFAULT_AMBIENCE := 1.0
 const DEFAULT_DIALOGUE := 1.0
+const DEFAULT_EFFECTS := 1.0     # Effects 总线（暂停菜单 SFX 滑块；主菜单无独立滑块）
 const DEFAULT_SUBTITLES := true  # 字幕默认开启
 const DEFAULT_FULLSCREEN := false  # 窗口模式（project.godot 未强制全屏）
 
@@ -41,6 +42,7 @@ signal language_changed(locale: String)   # 语言切换信号：已加载界面
 var master_volume := DEFAULT_MASTER
 var ambience_volume := DEFAULT_AMBIENCE
 var dialogue_volume := DEFAULT_DIALOGUE
+var effects_volume := DEFAULT_EFFECTS
 var subtitles_enabled := DEFAULT_SUBTITLES
 var fullscreen := DEFAULT_FULLSCREEN
 var locale := DEFAULT_LOCALE
@@ -50,6 +52,7 @@ func reset_to_defaults() -> void:
 	master_volume = DEFAULT_MASTER
 	ambience_volume = DEFAULT_AMBIENCE
 	dialogue_volume = DEFAULT_DIALOGUE
+	effects_volume = DEFAULT_EFFECTS
 	subtitles_enabled = DEFAULT_SUBTITLES
 	fullscreen = DEFAULT_FULLSCREEN
 	locale = DEFAULT_LOCALE
@@ -104,6 +107,7 @@ func ensure_buses() -> void:
 func apply_audio() -> void:
 	_set_bus(BUS_AMBIENT, ambience_volume)
 	_set_bus(BUS_DIALOGUE, dialogue_volume)
+	_set_bus(BUS_EFFECTS, effects_volume)
 	_set_bus("Master", master_volume)
 
 
@@ -177,6 +181,7 @@ func load_settings() -> void:
 	master_volume = clampf(float(cfg.get_value(CFG_SECTION, "master_volume", DEFAULT_MASTER)), 0.0, 1.0)
 	ambience_volume = clampf(float(cfg.get_value(CFG_SECTION, "ambience_volume", DEFAULT_AMBIENCE)), 0.0, 1.0)
 	dialogue_volume = clampf(float(cfg.get_value(CFG_SECTION, "dialogue_volume", DEFAULT_DIALOGUE)), 0.0, 1.0)
+	effects_volume = clampf(float(cfg.get_value(CFG_SECTION, "effects_volume", DEFAULT_EFFECTS)), 0.0, 1.0)
 	subtitles_enabled = bool(cfg.get_value(CFG_SECTION, "subtitles_enabled", DEFAULT_SUBTITLES))
 	fullscreen = bool(cfg.get_value(CFG_SECTION, "fullscreen", DEFAULT_FULLSCREEN))
 	var loc: String = str(cfg.get_value(CFG_LOCALE_SECTION, "locale", DEFAULT_LOCALE))
@@ -188,6 +193,7 @@ func save_settings() -> void:
 	cfg.set_value(CFG_SECTION, "master_volume", master_volume)
 	cfg.set_value(CFG_SECTION, "ambience_volume", ambience_volume)
 	cfg.set_value(CFG_SECTION, "dialogue_volume", dialogue_volume)
+	cfg.set_value(CFG_SECTION, "effects_volume", effects_volume)
 	cfg.set_value(CFG_SECTION, "subtitles_enabled", subtitles_enabled)
 	cfg.set_value(CFG_SECTION, "fullscreen", fullscreen)
 	cfg.set_value(CFG_LOCALE_SECTION, "locale", locale)
@@ -213,6 +219,12 @@ func set_ambience_volume(v: float) -> void:
 func set_dialogue_volume(v: float) -> void:
 	dialogue_volume = clampf(v, 0.0, 1.0)
 	_set_bus(BUS_DIALOGUE, dialogue_volume)
+	save_settings()
+
+
+func set_effects_volume(v: float) -> void:
+	effects_volume = clampf(v, 0.0, 1.0)
+	_set_bus(BUS_EFFECTS, effects_volume)
 	save_settings()
 
 

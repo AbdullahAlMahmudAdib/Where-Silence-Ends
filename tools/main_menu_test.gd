@@ -132,17 +132,19 @@ func _initialize() -> void:
 	if ls == null:
 		_failmsg("开始游戏后加载界面未出现")
 		return
-	# 后台加载 → main.tscn 实例化（仅一份）
-	var main_game: Node = await _wait_for_node("Main", 15.0)
+	# 后台加载 → main.tscn 实例化（仅一份）。
+	# 121MB 佛影 GLB 后台加载实测约 18s，Main 实例化前资源图需加载完成 → 窗口 60s
+	var main_game: Node = await _wait_for_node("Main", 60.0)
 	if main_game == null:
 		_failmsg("开始游戏后 main.tscn 未加载")
 		return
 	if get_root().get_children().filter(func(c): return c.name == "Main").size() != 1:
 		_failmsg("main.tscn 重复加载（多个 Main 实例）")
 		return
-	# world_ready → 加载界面淡出卸载 + 主界面卸载
+	# world_ready → 加载界面淡出卸载 + 主界面卸载。
+	# 分阶段初始化含音频程序化合成（实测 40-50s）→ 清理等待窗口 90s
 	var tclean := 0.0
-	while tclean < 15.0:
+	while tclean < 90.0:
 		if get_root().get_node_or_null("LoadingScreen") == null and get_root().get_node_or_null("MainMenu") == null:
 			break
 		await create_timer(0.05, true).timeout

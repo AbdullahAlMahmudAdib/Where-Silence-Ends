@@ -234,7 +234,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 	var expected := [
-		"《乡间小巷》", "导演 / 编剧 / 策划 / 测试", "晓圣baby",
+		"乡间小巷", "导演 / 编剧 / 策划 / 测试", "晓圣baby",
 		"程序与技术实现 / 场景与美术 / 声音设计", "Deepseek V4 Flash正式版",
 		"使用工具", "Godot 4.7", "Blender", "感谢游玩",
 	]
@@ -279,11 +279,18 @@ func _initialize() -> void:
 		print("TEST FAIL D: 返回标题未切回独立主界面")
 		quit(1)
 		return
-	# 从主界面再次开始新游戏：credits 不残留
+	# 从主界面再次开始新游戏：credits 不残留。
+	# 分阶段初始化中 ui 在末段阶段（约第 20 阶段）才赋值，须等 Main 出现且 ui 就绪
 	current_scene = menu
 	menu._on_start_pressed()
-	await create_timer(1.5, true).timeout
-	var new_main: Node = get_root().get_node_or_null("Main")
+	var new_main: Node = null
+	var wt := 0.0
+	while wt < 60.0:
+		await create_timer(0.2, true).timeout
+		wt += 0.2
+		new_main = get_root().get_node_or_null("Main")
+		if new_main != null and new_main.get("ui") != null:
+			break
 	var new_ui: Node = new_main.get("ui") if new_main != null else null
 	var reset_ok: bool = new_ui != null and not bool(new_ui.credits_started) \
 		and not (new_ui._credits_box as Control).visible

@@ -36,7 +36,7 @@ func _initialize() -> void:
 	ui.start_credits()
 	var credits: Array = ui._credit_labels
 	var expected := [
-		"《乡间小巷》",
+		"乡间小巷",
 		"导演 / 编剧 / 策划 / 测试",
 		"晓圣baby",
 		"程序与技术实现 / 场景与美术 / 声音设计",

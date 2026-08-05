@@ -313,7 +313,7 @@ func _process(delta: float) -> void:
 	print("[Stick] 木棍距离 %.1fm（%s%s）— 第四盏灯在 z=25 附近，木棍在灯光亮斑下" % [rel.length(), ahead, side])
 
 
-## 生成木棍（StickPickup）：第四盏路灯（lamp_index==3，z=59）灯杆旁路肩
+## 生成木棍（StickPickup）：第四盏路灯（lamp_index==5，z=25）灯杆旁路肩
 func _spawn_stick() -> void:
 	if _stick_pickup != null:
 		return
@@ -327,7 +327,7 @@ func _spawn_stick() -> void:
 				found = true
 				break
 	if not found:
-		push_warning("[Stick] 未找到第四盏路灯（lamp_index=3），木棍未生成")
+		push_warning("[Stick] 未找到第四盏路灯（lamp_index=5），木棍未生成")
 		return
 	var stick := StickPickupScript.new()
 	stick.name = "StickPickup"
@@ -421,9 +421,6 @@ func _setup_tree_key() -> void:
 	_key_pickup = key   # 拾取后销毁世界钥匙（此前未赋值，拾取后钥匙残留在原地）
 	_tree_key = tke
 	key.key_picked_up.connect(_on_key_picked)
-	# 敲树声音
-	tke.tree_swish_stream = tke.get("tree_swish_stream")
-	tke.key_drop_stream = tke.get("key_drop_stream")
 	key_pick_stream_check()
 	print("[TreeKey] 敲树互动就绪：第二盏灯（z=59）附近树=%s" % tke.get("_tree").name)
 

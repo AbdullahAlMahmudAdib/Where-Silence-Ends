@@ -41,6 +41,7 @@ var _moon: DirectionalLight3D
 var _env: Environment
 
 var state: int = State.NOT_ARMED
+var _exiting := false             # 退出标志：场景卸载/程序退出时停止轮询与生成
 var _player_inside := false
 var _flash_in := -1.0
 var _last_dot := -1.0
@@ -64,8 +65,31 @@ func setup(m: Node) -> void:
 
 func _ready() -> void:
 	# 进入游戏即后台加载 121MB 高模（load_threaded_request 不阻塞主线程），
-	# 玩家走到第二个路灯（z≤59）时资源通常已就绪，避免生成瞬间同步读盘卡顿
+	# 玩家走到第二个路灯（z≤59）时资源通常已就绪，避免生成瞬间同步读盘卡顿。
+	# 注意：Godot 的 load_threaded_request 无取消 API，退出时若仍在加载只能由引擎
+	# 中止（退出期引擎级告警无法在脚本层消除）；本节点在 _exit_tree 中负责清理
+	# 自己产生的悬挂引用（未入树网格队列等）。
 	ResourceLoader.load_threaded_request(BUDDHA_GLB)
+
+
+## 场景卸载/程序退出：停止轮询并释放本节点产生的、不随场景树自动释放的对象
+## （_spawn_queue 中未入树的 MeshInstance3D 是退出期 ObjectDB 告警的来源）。
+func _exit_tree() -> void:
+	_exiting = true
+	for item in _spawn_queue:
+		var mi: Node = item[0]
+		if mi != null and is_instance_valid(mi):
+			mi.free()   # 未入树：必须手动释放，否则引擎退出时报 instance leaked
+	_spawn_queue.clear()
+	_spawn_mesh_root = null
+	_buddha_mat = null
+	buddha_root = null   # 在树中的子节点由场景树随本节点释放
+	_resonance = null
+	_player = null
+	_storm = null
+	_moon = null
+	_env = null
+	main = null
 
 
 ## 延迟生成检测：玩家沿路走到 z≤SPAWN_TRIGGER_Z 时构建佛像/观察区/共鸣（一局一次）
@@ -183,6 +207,8 @@ func _build_resonance() -> void:
 
 # ---------- 状态机 ----------
 func _process(delta: float) -> void:
+	if _exiting:
+		return   # 退出后不再轮询/生成（_exit_tree 已清理悬挂引用）
 	_step_spawn()   # 渐进加入网格部件（每帧 1 个）
 	if state == State.NOT_ARMED and buddha_root == null:
 		_try_spawn()

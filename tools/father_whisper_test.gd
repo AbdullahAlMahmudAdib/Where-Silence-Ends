@@ -51,16 +51,17 @@ func _run() -> void:
 		reveal_t = Time.get_ticks_msec() / 1000.0)
 
 	# ---- 佛影生成（第二个路灯，渐进）----
+	# 121MB GLB 后台加载实测约 18.2s：轮询窗口 30s（大于实际加载时间），记录实际等待
 	player.global_position = Vector3(0, 0.1, 58.0)
 	var t := 0.0
-	while t < 15.0:
+	while t < 30.0:
 		if buddha.get("buddha_root") != null and buddha.get("_spawn_queue").size() == 0:
 			break
 		await create_timer(0.2, true).timeout
 		t += 0.2
 	if buddha.get("buddha_root") == null:
-		print("WHISPER FAIL A: 佛影未生成"); quit(1); return
-	print("WHISPER: 佛影已生成")
+		print("WHISPER FAIL A: 佛影未生成（30s 超时，state=%s）" % buddha.state_name()); quit(1); return
+	print("WHISPER: 佛影已生成（%.1fs 内资源就绪）" % t)
 
 	# ---- 观察区 → 断电 → 雷暴 → ARMED ----
 	player.global_position = Vector3(0, 0.1, 30.0)

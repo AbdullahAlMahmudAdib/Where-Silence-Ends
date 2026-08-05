@@ -57,7 +57,7 @@ func _initialize() -> void:
 	await create_timer(0.5, true).timeout
 	var texts := _menu_texts()
 	print("LOC A: 标题/按钮 = %s" % str(texts))
-	if texts[0] != "《乡间小巷》" or texts[1] != "开始游戏" or texts[2] != "设置" or texts[3] != "退出游戏":
+	if texts[0] != "乡间小巷" or texts[1] != "开始游戏" or texts[2] != "设置" or texts[3] != "退出游戏":
 		_failmsg("中文启动文字不符")
 		return
 	# 设置面板中文
@@ -139,7 +139,7 @@ func _initialize() -> void:
 	await create_timer(0.2, true).timeout
 	texts = _menu_texts()
 	print("LOC C: 切回中文后 = %s" % str(texts))
-	if texts[0] != "《乡间小巷》" or texts[1] != "开始游戏" or texts[3] != "退出游戏":
+	if texts[0] != "乡间小巷" or texts[1] != "开始游戏" or texts[3] != "退出游戏":
 		_failmsg("即时切回中文未刷新")
 		return
 	# 面板仍打开：选中标记移动到中文行
@@ -206,8 +206,10 @@ func _initialize() -> void:
 	await create_timer(0.1, true).timeout
 	var note_text: String = (letter_ui._text as RichTextLabel).text
 	print("LOC D: 纸条首行 = \"%s\"" % note_text.split("\n")[0])
-	if not note_text.begins_with("Dad, do you remember the finding game we used to play?"):
-		_failmsg("英文纸条正文错误")
+	# CSV 英文正文为引号内跨行存储（首行+换行+续行），断言按实际格式匹配（兼容 CRLF/LF）
+	var note_norm: String = note_text.replace("\r\n", "\n").replace("\r", "\n")
+	if not note_norm.begins_with("Dad, do you remember the finding game\nwe used to play?"):
+		_failmsg("英文纸条正文错误：%q" % note_text)
 		return
 	if note_text.contains("爸爸"):
 		_failmsg("英文纸条混入中文")
@@ -242,8 +244,9 @@ func _initialize() -> void:
 	for l in ui._credit_labels:
 		lines.append(l.text)
 	print("LOC E: 英文名单 = %s" % str(lines))
+	# 英文职务行按 ui.gd 的排版规则 " / " → "\n"（避免最长行撑宽整列）
 	var want_en := ["Country Lane", "Director / Writer / Designer / QA", "晓圣baby",
-		"Programming & Technical Implementation / Environment & Art / Sound Design",
+		"Programming & Technical Implementation\nEnvironment & Art\nSound Design",
 		"Deepseek V4 Flash Official Release", "Tools", "Godot 4.7", "Blender", "Thank You for Playing"]
 	if lines.size() != want_en.size():
 		_failmsg("英文名单行数=%d（应 %d）" % [lines.size(), want_en.size()])
@@ -267,7 +270,7 @@ func _initialize() -> void:
 	for l in ui._credit_labels:
 		lines.append(l.text)
 	print("LOC E: 中文名单 = %s" % str(lines))
-	var want_zh := ["《乡间小巷》", "导演 / 编剧 / 策划 / 测试", "晓圣baby",
+	var want_zh := ["乡间小巷", "导演 / 编剧 / 策划 / 测试", "晓圣baby",
 		"程序与技术实现 / 场景与美术 / 声音设计",
 		"Deepseek V4 Flash正式版", "使用工具", "Godot 4.7", "Blender", "感谢游玩"]
 	if lines.size() != want_zh.size():
