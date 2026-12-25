@@ -12,8 +12,8 @@ const RESOLUTIONS: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(1920, 1080),
 
 ## 用户指定的英文固定分行（含 [u] 强调），与 CSV en 单元格一致
 const EN_EXPECTED := "Dad, do you remember the finding game\nwe used to play?\n\nStart counting from the way you came.\n\nThere's a stick beneath\nthe [u]fourth streetlight[/u].\n\nTake it back to the [u]second streetlight[/u],\nand tap the tree closest to it.\n\nThe key is hidden among the leaves."
-## 中文版：与改动前逐字一致（6 段，段间空行）
-const ZH_EXPECTED := "爸爸，你还记得我们以前玩的找东西吗？\n\n从你来的地方开始数，\n\n[u]第四盏灯[/u]下面有一根木棍。\n\n拿着它，回到[u]第二盏灯[/u]，\n\n敲一敲离它最近的那棵树。\n\n钥匙藏在叶子里。"
+## zh_CN locale: renders the same English body since Phase 6 (English-only text)
+const ZH_EXPECTED := "Dad, do you remember the finding game\nwe used to play?\n\nStart counting from the way you came.\n\nThere's a stick beneath\nthe [u]fourth streetlight[/u].\n\nTake it back to the [u]second streetlight[/u],\n\nand tap the tree closest to it.\n\nThe key is hidden among the leaves."
 
 var _failures: PackedStringArray = []
 

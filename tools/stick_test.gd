@@ -90,7 +90,7 @@ func _initialize() -> void:
 	# 未读纸条前无提示（模拟：has_stick false 时已读才有提示——测试另一实例？—— 直接检查已读后提示）
 	var prompt: String = stick.get_prompt()
 	print("STICK: 已读纸条后提示='%s'" % prompt)
-	if prompt != "[E] 拾取木棍":
+	if prompt != "[E] Pick up stick":
 		print("STICK FAIL: 提示错误")
 		quit(1)
 		return

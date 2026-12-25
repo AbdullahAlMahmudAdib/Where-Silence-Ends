@@ -101,7 +101,7 @@ func _initialize() -> void:
 	# ---- 敲打叶丛 ----
 	var leaf_point: Node3D = tke.get("_interact_point")
 	print("KEY: 叶丛交互点=%s 提示='%s'" % [leaf_point.global_position, leaf_point.get_prompt()])
-	if leaf_point.get_prompt() != "[E] 敲打树叶":
+	if leaf_point.get_prompt() != "[E] Tap the leaves":
 		print("KEY FAIL: 敲打提示错误")
 		quit(1)
 		return
@@ -153,7 +153,7 @@ func _initialize() -> void:
 
 	# ---- 拾取钥匙 ----
 	print("KEY: 钥匙提示='%s'" % key.get_prompt())
-	if key.get_prompt() != "[E] 拾取钥匙":
+	if key.get_prompt() != "[E] Pick up key":
 		print("KEY FAIL: 钥匙拾取提示错误")
 		quit(1)
 		return
