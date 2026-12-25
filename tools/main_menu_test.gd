@@ -74,9 +74,9 @@ func _initialize() -> void:
 		_failmsg("主界面含制作名单或字幕系统")
 		return
 
-	# 标题与版本（标题无书名号：乡间小巷，见 c3933bb 去书名号）
+	# 标题与版本（Phase 3 更名：标题显示 Where Silence Ends）
 	var title: Label = menu.get_node_or_null("FullScreenCenter/MenuColumn/TitleLabel") as Label
-	if title == null or title.text != "乡间小巷":
+	if title == null or title.text != "Where Silence Ends":
 		_failmsg("标题缺失或文字不符：%s" % (title.text if title else "无"))
 		return
 	var ver: Label = menu.get_node_or_null("VersionLabel") as Label

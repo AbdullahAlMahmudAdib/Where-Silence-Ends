@@ -57,7 +57,7 @@ func _initialize() -> void:
 	await create_timer(0.5, true).timeout
 	var texts := _menu_texts()
 	print("LOC A: 标题/按钮 = %s" % str(texts))
-	if texts[0] != "乡间小巷" or texts[1] != "开始游戏" or texts[2] != "设置" or texts[3] != "退出游戏":
+	if texts[0] != "Where Silence Ends" or texts[1] != "开始游戏" or texts[2] != "设置" or texts[3] != "退出游戏":
 		_failmsg("中文启动文字不符")
 		return
 	# 设置面板中文
@@ -112,7 +112,7 @@ func _initialize() -> void:
 	await create_timer(0.3, true).timeout
 	texts = _menu_texts()
 	print("LOC B: 标题/按钮 = %s" % str(texts))
-	if texts[0] != "Country Lane" or texts[1] != "Start Game" or texts[2] != "Settings" or texts[3] != "Quit":
+	if texts[0] != "Where Silence Ends" or texts[1] != "Start Game" or texts[2] != "Settings" or texts[3] != "Quit":
 		_failmsg("英文启动文字不符（构建时即应英文）")
 		return
 	if menu.find_child("LocaleMarker", true, false) != null:
@@ -139,7 +139,7 @@ func _initialize() -> void:
 	await create_timer(0.2, true).timeout
 	texts = _menu_texts()
 	print("LOC C: 切回中文后 = %s" % str(texts))
-	if texts[0] != "乡间小巷" or texts[1] != "开始游戏" or texts[3] != "退出游戏":
+	if texts[0] != "Where Silence Ends" or texts[1] != "开始游戏" or texts[3] != "退出游戏":
 		_failmsg("即时切回中文未刷新")
 		return
 	# 面板仍打开：选中标记移动到中文行
@@ -151,7 +151,7 @@ func _initialize() -> void:
 	await create_timer(0.2, true).timeout
 	texts = _menu_texts()
 	print("LOC C: 切到英文后 = %s" % str(texts))
-	if texts[0] != "Country Lane" or texts[3] != "Quit":
+	if texts[0] != "Where Silence Ends" or texts[3] != "Quit":
 		_failmsg("即时切到英文未刷新")
 		return
 	# Esc 关闭
@@ -245,7 +245,7 @@ func _initialize() -> void:
 		lines.append(l.text)
 	print("LOC E: 英文名单 = %s" % str(lines))
 	# 英文职务行按 ui.gd 的排版规则 " / " → "\n"（避免最长行撑宽整列）
-	var want_en := ["Country Lane", "Director / Writer / Designer / QA", "晓圣baby",
+	var want_en := ["Where Silence Ends", "Director / Writer / Designer / QA", "晓圣baby",
 		"Programming & Technical Implementation\nEnvironment & Art\nSound Design",
 		"Deepseek V4 Flash Official Release", "Tools", "Godot 4.7", "Blender", "Thank You for Playing"]
 	if lines.size() != want_en.size():
@@ -270,7 +270,7 @@ func _initialize() -> void:
 	for l in ui._credit_labels:
 		lines.append(l.text)
 	print("LOC E: 中文名单 = %s" % str(lines))
-	var want_zh := ["乡间小巷", "导演 / 编剧 / 策划 / 测试", "晓圣baby",
+	var want_zh := ["Where Silence Ends", "导演 / 编剧 / 策划 / 测试", "晓圣baby",
 		"程序与技术实现 / 场景与美术 / 声音设计",
 		"Deepseek V4 Flash正式版", "使用工具", "Godot 4.7", "Blender", "感谢游玩"]
 	if lines.size() != want_zh.size():

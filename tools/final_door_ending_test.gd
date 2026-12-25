@@ -234,7 +234,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 	var expected := [
-		"乡间小巷", "导演 / 编剧 / 策划 / 测试", "晓圣baby",
+		"Where Silence Ends", "导演 / 编剧 / 策划 / 测试", "晓圣baby",
 		"程序与技术实现 / 场景与美术 / 声音设计", "Deepseek V4 Flash正式版",
 		"使用工具", "Godot 4.7", "Blender", "感谢游玩",
 	]

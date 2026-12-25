@@ -36,7 +36,7 @@ func _initialize() -> void:
 	ui.start_credits()
 	var credits: Array = ui._credit_labels
 	var expected := [
-		"乡间小巷",
+		"Where Silence Ends",
 		"导演 / 编剧 / 策划 / 测试",
 		"晓圣baby",
 		"程序与技术实现 / 场景与美术 / 声音设计",
@@ -58,7 +58,7 @@ func _initialize() -> void:
 		print("UI FAIL A2: 制作名单行数=%d（应 9）" % credits.size())
 		quit(1)
 		return
-	print("UI A2: 制作名单 9 行文字精确匹配 PASS（含《乡间小巷》）")
+	print("UI A2: 制作名单 9 行文字精确匹配 PASS（含 Where Silence Ends）")
 	# 结局层可见 + 不重复启动
 	if not ui._credits_box.visible or not bool(ui.credits_started):
 		print("UI FAIL A2: 结局 Credits 层未显示")
