@@ -271,7 +271,7 @@ func start_credits() -> void:
 		["CREDITS_ROLE_PROGRAM", FONT_BODY, 26, Color(0.72, 0.68, 0.6)],
 		["CREDITS_NAME_PROGRAM", FONT_TITLE, 40, Color(0.9, 0.84, 0.72)],
 		["CREDITS_TOOLS", FONT_BODY, 22, Color(0.55, 0.53, 0.5)],
-		["Godot 4.7", FONT_BODY, 26, Color(0.74, 0.7, 0.62)],
+		["Godot 4.8", FONT_BODY, 26, Color(0.74, 0.7, 0.62)],
 		["Blender", FONT_BODY, 26, Color(0.74, 0.7, 0.62)],
 		["CREDITS_THANKS", FONT_TITLE, 46, Color(0.92, 0.86, 0.72)],
 	]

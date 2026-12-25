@@ -236,7 +236,7 @@ func _initialize() -> void:
 	var expected := [
 		"Where Silence Ends", "导演 / 编剧 / 策划 / 测试", "晓圣baby",
 		"程序与技术实现 / 场景与美术 / 声音设计", "Deepseek V4 Flash正式版",
-		"使用工具", "Godot 4.7", "Blender", "感谢游玩",
+		"使用工具", "Godot 4.8", "Blender", "感谢游玩",
 	]
 	var labels: Array = ui._credit_labels
 	var ok := labels.size() == expected.size()

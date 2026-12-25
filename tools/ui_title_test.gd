@@ -42,7 +42,7 @@ func _initialize() -> void:
 		"程序与技术实现 / 场景与美术 / 声音设计",
 		"Deepseek V4 Flash正式版",
 		"使用工具",
-		"Godot 4.7",
+		"Godot 4.8",
 		"Blender",
 		"感谢游玩",
 	]
