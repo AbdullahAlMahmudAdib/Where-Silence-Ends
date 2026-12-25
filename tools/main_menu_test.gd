@@ -86,8 +86,8 @@ func _initialize() -> void:
 
 	# 四个主按钮（开始/设置/语言图标/退出）
 	var buttons: Array = menu._menu_buttons
-	if buttons.size() != 4 or (buttons[0] as Button).text != "开始游戏" \
-			or (buttons[1] as Button).text != "设置" or (buttons[3] as Button).text != "退出游戏":
+	if buttons.size() != 4 or (buttons[0] as Button).text != "Start Game" \
+			or (buttons[1] as Button).text != "Settings" or (buttons[3] as Button).text != "Quit":
 		_failmsg("主按钮缺失或文字不符（size=%d）" % buttons.size())
 		return
 
@@ -213,12 +213,12 @@ func _initialize() -> void:
 	var sub_before: bool = S.get("subtitles_enabled")
 	_press(sub_btn)
 	await create_timer(0.05, true).timeout
-	if bool(S.get("subtitles_enabled")) == sub_before or sub_btn.text != ("关" if sub_before else "开"):
+	if bool(S.get("subtitles_enabled")) == sub_before or sub_btn.text != ("Off" if sub_before else "On"):
 		_failmsg("字幕开关切换未生效")
 		return
 	_press(sub_btn)   # 恢复开
 	await create_timer(0.05, true).timeout
-	if not bool(S.get("subtitles_enabled")) or sub_btn.text != "开":
+	if not bool(S.get("subtitles_enabled")) or sub_btn.text != "On":
 		_failmsg("字幕开关恢复失败")
 		return
 	# 显示模式
@@ -226,12 +226,12 @@ func _initialize() -> void:
 	var disp_before: bool = S.get("fullscreen")
 	_press(disp_btn)
 	await create_timer(0.05, true).timeout
-	if bool(S.get("fullscreen")) == disp_before or disp_btn.text != ("窗口" if disp_before else "全屏"):
+	if bool(S.get("fullscreen")) == disp_before or disp_btn.text != ("Windowed" if disp_before else "Fullscreen"):
 		_failmsg("显示模式切换未生效")
 		return
 	_press(disp_btn)   # 恢复窗口
 	await create_timer(0.05, true).timeout
-	if bool(S.get("fullscreen")) or disp_btn.text != "窗口":
+	if bool(S.get("fullscreen")) or disp_btn.text != "Windowed":
 		_failmsg("显示模式恢复失败")
 		return
 	# 持久化：文件存在且字段往返一致
@@ -300,7 +300,7 @@ func _initialize() -> void:
 	await create_timer(0.3, true).timeout
 	var back_btn: Button = null
 	for b in (ui2._pause_panel as Control).find_children("*", "Button", true, false):
-		if b.text == "返 回 标 题":
+		if b.text == "Return to Title":
 			back_btn = b as Button
 			break
 	if back_btn == null:

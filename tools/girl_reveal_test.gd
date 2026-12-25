@@ -73,7 +73,7 @@ func _initialize() -> void:
 
 	# ---- 测试 B：院门开后门口提示 [E] 敲门 → 敲门 → 房屋灯光亮起 ----
 	print("GIRL B: 门口提示=\"%s\"（应 [E] 敲门）" % area.get_prompt())
-	if area.get_prompt() != "[E] 敲门":
+	if area.get_prompt() != "[E] Knock":
 		print("GIRL FAIL B: 门口提示错误")
 		quit(1)
 		return

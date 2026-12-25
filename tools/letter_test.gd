@@ -96,8 +96,8 @@ func _initialize() -> void:
 	# 正文检查（纸条正文已本地化：读实际 RichTextLabel 文本，按当前语言断言）
 	var ui: Control = vt.get("_letter_ui")
 	var txt: String = (ui.get("_text") as RichTextLabel).text
-	print("LETTER: 正文含'第四盏灯'=%s 含'木棍'=%s 含'钥匙藏在叶子里'=%s" % [str("第四盏灯" in txt), str("木棍" in txt), str("钥匙藏在叶子里" in txt)])
-	if "第四盏灯" not in txt or "钥匙藏在叶子里" not in txt:
+	print("LETTER: 正文含'fourth streetlight'=%s 含'stick'=%s 含'hidden among the leaves'=%s" % [str("fourth streetlight" in txt), str("stick" in txt), str("hidden among the leaves" in txt)])
+	if "fourth streetlight" not in txt or "hidden among the leaves" not in txt:
 		print("LETTER FAIL: 正文不完整")
 		quit(1)
 		return

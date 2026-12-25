@@ -65,7 +65,7 @@ func _initialize() -> void:
 	var title: Label = ls._title
 	var bar: ProgressBar = ls._bar
 	var status: Label = ls._status
-	if title == null or title.text != "正在进入小巷……":
+	if title == null or title.text != "Entering the lane...":
 		_failmsg("加载标题缺失或文字不符：%s" % (title.text if title else "无"))
 		return
 	if bar == null or bar.max_value != 100.0 or status == null or ls._spinner == null:
@@ -203,7 +203,7 @@ func _initialize() -> void:
 	await create_timer(0.3, true).timeout
 	var back_btn: Button = null
 	for b in (ui2._pause_panel as Control).find_children("*", "Button", true, false):
-		if b.text == "返 回 标 题":
+		if b.text == "Return to Title":
 			back_btn = b as Button
 			break
 	if back_btn == null:
@@ -238,7 +238,7 @@ func _initialize() -> void:
 	await create_timer(0.3, true).timeout
 	back_btn = null
 	for b in (ui2._pause_panel as Control).find_children("*", "Button", true, false):
-		if b.text == "返 回 标 题":
+		if b.text == "Return to Title":
 			back_btn = b as Button
 			break
 	current_scene = main3
@@ -276,7 +276,7 @@ func _initialize() -> void:
 	await create_timer(0.3, true).timeout
 	back_btn = null
 	for b in (ui2._pause_panel as Control).find_children("*", "Button", true, false):
-		if b.text == "返 回 标 题":
+		if b.text == "Return to Title":
 			back_btn = b as Button
 			break
 	current_scene = main4

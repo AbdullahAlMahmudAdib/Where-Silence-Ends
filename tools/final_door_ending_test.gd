@@ -76,7 +76,7 @@ func _initialize() -> void:
 	player.rotation.y = -PI / 2.0   # 面向 +x（门方向）
 	await create_timer(0.4, true).timeout
 	print("TEST B2: 玩家=%s 距交互区=%.2fm 提示=\"%s\" 透明度=%.2f（应 [E] 敲门 且可见）" % [player.global_position, player.global_position.distance_to(area.global_position), ui._prompt.text, ui._prompt.modulate.a])
-	if ui._prompt.text != "[E] 敲门" or ui._prompt.modulate.a < 0.5:
+	if ui._prompt.text != "[E] Knock" or ui._prompt.modulate.a < 0.5:
 		print("TEST FAIL B2: 对准门未显示 [E] 敲门（射线被遮挡或条件不满足）")
 		quit(1)
 		return
@@ -93,7 +93,7 @@ func _initialize() -> void:
 		await create_timer(0.15, true).timeout
 		var h2 = player.get("ray").get_collider()
 		var hit_ok: bool = h2 != null and h2.is_in_group("interactable")
-		var prompt_ok: bool = ui._prompt.text == "[E] 敲门"
+		var prompt_ok: bool = ui._prompt.text == "[E] Knock"
 		print("TEST B2b: 对准真门%s → hit=%s interactable=%s 提示=\"%s\"（应 true/[E] 敲门）" % [k, h2.name if h2 else "无", str(hit_ok), ui._prompt.text])
 		if not hit_ok or not prompt_ok:
 			aim_ok = false
@@ -234,9 +234,9 @@ func _initialize() -> void:
 		quit(1)
 		return
 	var expected := [
-		"Where Silence Ends", "导演 / 编剧 / 策划 / 测试", "晓圣baby",
-		"程序与技术实现 / 场景与美术 / 声音设计", "Deepseek V4 Flash正式版",
-		"使用工具", "Godot 4.8", "Blender", "感谢游玩",
+		"Where Silence Ends", "Director / Writer / Designer / QA", "Xiaoshengbaby",
+		"Programming & Technical Implementation / Environment & Art / Sound Design", "Deepseek V4 Flash Official Release",
+		"Tools", "Godot 4.8", "Blender", "Thank You for Playing",
 	]
 	var labels: Array = ui._credit_labels
 	var ok := labels.size() == expected.size()
@@ -267,7 +267,7 @@ func _initialize() -> void:
 	current_scene = main
 	var back_btn: Button = null
 	for b in ui._end_buttons.find_children("*", "Button", true, false):
-		if b.text == "返 回 标 题":
+		if b.text == "Return to Title":
 			back_btn = b as Button
 			break
 	back_btn.pressed.emit()

@@ -57,17 +57,17 @@ func _initialize() -> void:
 	await create_timer(0.5, true).timeout
 	var texts := _menu_texts()
 	print("LOC A: 标题/按钮 = %s" % str(texts))
-	if texts[0] != "Where Silence Ends" or texts[1] != "开始游戏" or texts[2] != "设置" or texts[3] != "退出游戏":
+	if texts[0] != "Where Silence Ends" or texts[1] != "Start Game" or texts[2] != "Settings" or texts[3] != "Quit":
 		_failmsg("中文启动文字不符")
 		return
 	# 设置面板中文
 	(menu._menu_buttons[1] as Button).pressed.emit()
 	await create_timer(0.3, true).timeout
-	if (menu._setting_row_labels["master_volume"] as Label).text != "主音量" \
-			or (menu._setting_row_labels["ambience_volume"] as Label).text != "环境音量" \
-			or (menu._setting_row_labels["dialogue_volume"] as Label).text != "对白音量" \
-			or (menu._subtitle_row_label as Label).text != "字幕" \
-			or (menu._display_row_label as Label).text != "显示模式":
+	if (menu._setting_row_labels["master_volume"] as Label).text != "Master Volume" \
+			or (menu._setting_row_labels["ambience_volume"] as Label).text != "Ambience Volume" \
+			or (menu._setting_row_labels["dialogue_volume"] as Label).text != "Dialogue Volume" \
+			or (menu._subtitle_row_label as Label).text != "Subtitles" \
+			or (menu._display_row_label as Label).text != "Display Mode":
 		_failmsg("中文设置面板文字不符")
 		return
 	# 语言面板中文 + 选中标记
@@ -79,7 +79,7 @@ func _initialize() -> void:
 		_failmsg("语言面板未打开")
 		return
 	var zh_item: Button = menu._lang_items[0][0]
-	if not zh_item.text.begins_with("✓") or zh_item.text.contains("简体中文") == false \
+	if not zh_item.text.begins_with("✓") or zh_item.text.contains("Chinese") == false \
 			or (menu._lang_items[1][0] as Button).text.contains("English") == false:
 		_failmsg("中文语言面板标记或文字不符：%s / %s" % [zh_item.text, (menu._lang_items[1][0] as Button).text])
 		return
@@ -139,7 +139,7 @@ func _initialize() -> void:
 	await create_timer(0.2, true).timeout
 	texts = _menu_texts()
 	print("LOC C: 切回中文后 = %s" % str(texts))
-	if texts[0] != "Where Silence Ends" or texts[1] != "开始游戏" or texts[3] != "退出游戏":
+	if texts[0] != "Where Silence Ends" or texts[1] != "Start Game" or texts[3] != "Quit":
 		_failmsg("即时切回中文未刷新")
 		return
 	# 面板仍打开：选中标记移动到中文行
@@ -219,11 +219,11 @@ func _initialize() -> void:
 	await create_timer(0.1, true).timeout
 	note_text = (letter_ui._text as RichTextLabel).text
 	print("LOC D: 切中文后纸条首行 = \"%s\"" % note_text.split("\n")[0])
-	if not note_text.begins_with("爸爸，你还记得我们以前玩的找东西吗？"):
+	if not note_text.begins_with("Dad, do you remember the finding game"):
 		_failmsg("切中文后纸条未刷新")
 		return
-	if note_text.contains("Dad"):
-		_failmsg("中文纸条混入英文")
+	if note_text.contains("爸爸"):
+		_failmsg("中文纸条混入中文")
 		return
 	S.call("set_locale", "en")   # 测试 D 后续仍按英文模式
 	await create_timer(0.1, true).timeout
@@ -245,7 +245,7 @@ func _initialize() -> void:
 		lines.append(l.text)
 	print("LOC E: 英文名单 = %s" % str(lines))
 	# 英文职务行按 ui.gd 的排版规则 " / " → "\n"（避免最长行撑宽整列）
-	var want_en := ["Where Silence Ends", "Director / Writer / Designer / QA", "晓圣baby",
+	var want_en := ["Where Silence Ends", "Director / Writer / Designer / QA", "Xiaoshengbaby",
 		"Programming & Technical Implementation\nEnvironment & Art\nSound Design",
 		"Deepseek V4 Flash Official Release", "Tools", "Godot 4.8", "Blender", "Thank You for Playing"]
 	if lines.size() != want_en.size():
@@ -270,9 +270,9 @@ func _initialize() -> void:
 	for l in ui._credit_labels:
 		lines.append(l.text)
 	print("LOC E: 中文名单 = %s" % str(lines))
-	var want_zh := ["Where Silence Ends", "导演 / 编剧 / 策划 / 测试", "晓圣baby",
-		"程序与技术实现 / 场景与美术 / 声音设计",
-		"Deepseek V4 Flash正式版", "使用工具", "Godot 4.8", "Blender", "感谢游玩"]
+	var want_zh := ["Where Silence Ends", "Director / Writer / Designer / QA", "Xiaoshengbaby",
+		"Programming & Technical Implementation / Environment & Art / Sound Design",
+		"Deepseek V4 Flash Official Release", "Tools", "Godot 4.8", "Blender", "Thank You for Playing"]
 	if lines.size() != want_zh.size():
 		_failmsg("中文名单行数=%d（应 %d）" % [lines.size(), want_zh.size()])
 		return

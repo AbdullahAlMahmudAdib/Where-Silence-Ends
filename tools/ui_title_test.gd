@@ -37,14 +37,14 @@ func _initialize() -> void:
 	var credits: Array = ui._credit_labels
 	var expected := [
 		"Where Silence Ends",
-		"导演 / 编剧 / 策划 / 测试",
-		"晓圣baby",
-		"程序与技术实现 / 场景与美术 / 声音设计",
-		"Deepseek V4 Flash正式版",
-		"使用工具",
+		"Director / Writer / Designer / QA",
+		"Xiaoshengbaby",
+		"Programming & Technical Implementation / Environment & Art / Sound Design",
+		"Deepseek V4 Flash Official Release",
+		"Tools",
 		"Godot 4.8",
 		"Blender",
-		"感谢游玩",
+		"Thank You for Playing",
 	]
 	var ok := credits.size() == expected.size()
 	if ok:
@@ -78,7 +78,7 @@ func _initialize() -> void:
 	var buttons: Array = []
 	for b in ui._pause_panel.find_children("*", "Button", true, false):
 		buttons.append(b.text)
-	var want := ["继 续 游 戏", "返 回 标 题", "退 出 游 戏"]
+	var want := ["Resume", "Return to Title", "Quit"]
 	print("UI B: 暂停按钮=%s" % [str(buttons)])
 	if buttons.size() != 3 or buttons[0] != want[0] or buttons[1] != want[1] or buttons[2] != want[2]:
 		print("UI FAIL B: 暂停按钮缺失或顺序错误")
@@ -91,7 +91,7 @@ func _initialize() -> void:
 	current_scene = main
 	var btn: Button = null
 	for b in ui._pause_panel.find_children("*", "Button", true, false):
-		if b.text == "返 回 标 题":
+		if b.text == "Return to Title":
 			btn = b as Button
 			break
 	paused = true

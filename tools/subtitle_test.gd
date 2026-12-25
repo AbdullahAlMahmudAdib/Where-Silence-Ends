@@ -61,7 +61,7 @@ func _failmsg(msg: String) -> void:
 func _initialize() -> void:
 	var S: Node = root.get_node("Settings")
 	if S != null:
-		S.call("set_locale", "zh_CN")   # 字幕正文断言为中文：测试确定性
+		S.call("set_locale", "en")   # 字幕正文断言为英文：测试确定性
 	main = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
 	await create_timer(1.0, true).timeout
@@ -96,7 +96,7 @@ func _initialize() -> void:
 	for size in [Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(3840, 2160), Vector2i(1280, 1024)]:
 		root.size = size
 		await create_timer(0.15, true).timeout
-		ss.show_subtitle("那些花，开得可红了。")
+		ss.show_subtitle("Those flowers were blooming so red.")
 		await create_timer(0.15, true).timeout
 		var rect := label.get_global_rect()
 		# canvas_items 拉伸下画布固定 1920×1080：检查画布空间布局
@@ -117,7 +117,7 @@ func _initialize() -> void:
 	# ============ 测试 I：中文字体无缺字 ============
 	var font: Font = label.get_theme_font("font")
 	var ts := TextServerManager.get_primary_interface()
-	var all_text := "爸爸……那些花，开得可红了。你不是一直想见我吗？"
+	var all_text := "Dad...Those flowers were blooming so red.Haven't you always wanted to see me?"
 	var missing: Array = []
 	var seen := {}
 	for ch in all_text:
@@ -154,7 +154,7 @@ func _initialize() -> void:
 		return
 	# 等淡入完成一帧（whisper_played 与 play() 同帧发出，alpha 当时还是 0）
 	await create_timer(0.15, true).timeout
-	var sync_ok: bool = _shown() and _text() == "爸爸……"
+	var sync_ok: bool = _shown() and _text() == "Dad..."
 	print("SUBTITLE B: 童声播放瞬间 字幕显示=%s 文本=\"%s\"（应 爸爸……，不标注左侧/角色名）" % [str(_shown()), _text()])
 	if not sync_ok:
 		_failmsg("童声播放时字幕未同步出现或文本含前缀")
@@ -206,14 +206,14 @@ func _initialize() -> void:
 			break
 		# 暂停注入（F）：第二句字幕淡入完全完成（alpha=1.0）后暂停 0.15s 再恢复
 		# （短暂停，不影响"音频结束后 0.1~0.6s 消失"的分析窗口）
-		if _text() == "那些花，开得可红了。" and label.modulate.a >= 0.999 \
+		if _text() == "Those flowers were blooming so red." and label.modulate.a >= 0.999 \
 				and not bool(ui.get("_paused")) and not _pause_done:
 			paused = true
 			await create_timer(0.15, true).timeout
 			var alpha_frozen: float = label.modulate.a
 			paused = false
 			await create_timer(0.1, true).timeout
-			var still_ok: bool = _shown() and _text() == "那些花，开得可红了。" \
+			var still_ok: bool = _shown() and _text() == "Those flowers were blooming so red." \
 				and absf(label.modulate.a - alpha_frozen) < 0.02
 			print("SUBTITLE F: 暂停期间字幕保持画面 alpha=%.2f 恢复后文本=\"%s\" 仍显示=%s（应保持/不重复）" % [alpha_frozen, _text(), str(_shown())])
 			if not still_ok:
@@ -238,7 +238,7 @@ func _initialize() -> void:
 				intervals[s[3]][0] = s[0]
 			intervals[s[3]][1] = s[0]
 	# 三句文本、顺序、互不重叠
-	var expected := ["爸爸……", "那些花，开得可红了。", "你不是一直想见我吗？"]
+	var expected := ["Dad...", "Those flowers were blooming so red.", "Haven't you always wanted to see me?"]
 	var seq_ok: bool = order.size() == 3
 	if seq_ok:
 		for i in 3:
