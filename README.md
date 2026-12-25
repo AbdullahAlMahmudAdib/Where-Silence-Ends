@@ -13,6 +13,28 @@ Native Linux port of the original *Country Lane* （乡间小巷）.
 
 The player walks along a rural Chinese lane through a heavy storm at night. Street lamps going out one by one, houses, woods, spatial sounds, and inexplicable events lead the protagonist toward a repressed memory.
 
+## Screenshots
+
+![Title menu](docs/screenshots/01-title-menu.jpg)
+
+*Title menu*
+
+![The lane at night](docs/screenshots/02-night-lane.jpg)
+
+*The lane at night*
+
+![The note, in English](docs/screenshots/03-english-note.jpg)
+
+*The note beside the flower vase*
+
+![The girl in the window](docs/screenshots/04-girl-window.jpg)
+
+*The girl in the window — “Dad...”*
+
+![Blackout and storm rain](docs/screenshots/05-storm-rain.jpg)
+
+*Blackout and storm rain*
+
 ## Features
 
 - A short first-person psychological horror experience
@@ -106,4 +128,4 @@ Everything else — icons, most textures, sound effects, music, and the project 
 
 ## License
 
-Released under the [MIT License](LICENSE). Copyright (c) 2026 Mingqi Zhang.
+Released under the [GNU General Public License v3](LICENSE) (GPL-3.0-or-later). Copyright (c) 2026 Mingqi Zhang (original Country Lane) and Adib Mahmud (Linux port). Third-party CC0 assets remain under CC0; see [CREDITS.md](CREDITS.md).

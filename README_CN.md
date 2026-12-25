@@ -13,6 +13,28 @@ Linux 原生移植版（原名《乡间小巷》/ Country Lane）。
 
 玩家在暴雨深夜沿着一条中国乡村小巷前行。逐渐熄灭的路灯、房屋、树林、空间声音与难以解释的事件，将主角引向一段被压抑的记忆。
 
+## 游戏截图
+
+![标题菜单](docs/screenshots/01-title-menu.jpg)
+
+*标题菜单*
+
+![夜晚的巷道](docs/screenshots/02-night-lane.jpg)
+
+*夜晚的巷道*
+
+![英文纸条](docs/screenshots/03-english-note.jpg)
+
+*花瓶旁的纸条*
+
+![窗前的女孩](docs/screenshots/04-girl-window.jpg)
+
+*窗前的女孩——“Dad...”*
+
+![停电与暴雨](docs/screenshots/05-storm-rain.jpg)
+
+*停电与暴雨*
+
 ## 主要特点
 
 - 第一人称心理恐怖短篇；
@@ -106,4 +128,4 @@ Adib Mahmud
 
 ## 许可
 
-本项目采用 [MIT 许可证](LICENSE) 发布。Copyright (c) 2026 Mingqi Zhang。
+本项目采用 [GNU 通用公共许可证 v3](LICENSE)（GPL-3.0-or-later）发布。Copyright (c) 2026 Mingqi Zhang（原版 Country Lane）与 Adib Mahmud（Linux 移植）。第三方 CC0 素材仍为 CC0，见 [CREDITS.md](CREDITS.md)。
