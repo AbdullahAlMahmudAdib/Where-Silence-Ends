@@ -83,14 +83,17 @@ Linux 原生移植版（原名《乡间小巷》/ Country Lane）。
 ## 制作人员
 
 **导演 / 编剧 / 策划 / 测试**  
-晓圣baby
+Adib Mahmud
 
 **程序与技术实现 / 场景与美术 / 声音设计**  
-Deepseek V4 Flash正式版
+Adib Mahmud
+
+**Linux 移植与开发**  
+Adib Mahmud
 
 ## AI 辅助开发说明
 
-《乡间小巷》同时是一项对 DeepSeek V4 Flash 正式版进行端到端游戏开发能力测试的实验项目。项目的故事方向、玩法设计、视觉判断、测试、范围控制与最终决策由晓圣baby负责；DeepSeek V4 Flash 正式版参与程序实现、技术集成、场景与美术搭建及声音设计。
+《乡间小巷》同时是一项对 DeepSeek V4 Flash 正式版进行端到端游戏开发能力测试的实验项目。项目的故事方向、玩法设计、视觉判断、测试、范围控制与最终决策由 Adib Mahmud 负责；Adib Mahmud 参与程序实现、技术集成、场景与美术搭建及声音设计。
 
 ## 第三方资源与许可
 

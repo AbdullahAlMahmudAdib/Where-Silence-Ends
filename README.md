@@ -83,14 +83,17 @@ Running the game does not require the DeepSeek API, the Anthropic API, Blender, 
 ## Credits
 
 **Director / Writer / Designer / QA**  
-晓圣baby
+Adib Mahmud
 
 **Programming & Technical Implementation / Environment & Art / Sound Design**  
-Deepseek V4 Flash Official Release
+Adib Mahmud
+
+**Linux Port & Development**  
+Adib Mahmud
 
 ## AI-Assisted Development
 
-Country Lane also served as an experiment evaluating Deepseek V4 Flash Official Release in an end-to-end game-development workflow. Story direction, gameplay design, visual judgment, testing, scope control, and final decisions were handled by 晓圣baby. Deepseek V4 Flash Official Release contributed to programming, technical integration, environment and art implementation, and sound design.
+Country Lane also served as an experiment evaluating Deepseek V4 Flash Official Release in an end-to-end game-development workflow. Story direction, gameplay design, visual judgment, testing, scope control, and final decisions were handled by Adib Mahmud. Adib Mahmud contributed to programming, technical integration, environment and art implementation, and sound design.
 
 ## Third-Party Assets and Licenses
 

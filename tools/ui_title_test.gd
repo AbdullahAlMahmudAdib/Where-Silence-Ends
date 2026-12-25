@@ -38,9 +38,9 @@ func _initialize() -> void:
 	var expected := [
 		"Where Silence Ends",
 		"Director / Writer / Designer / QA",
-		"Xiaoshengbaby",
+		"Adib Mahmud",
 		"Programming & Technical Implementation / Environment & Art / Sound Design",
-		"Deepseek V4 Flash Official Release",
+		"Adib Mahmud",
 		"Tools",
 		"Godot 4.8",
 		"Blender",

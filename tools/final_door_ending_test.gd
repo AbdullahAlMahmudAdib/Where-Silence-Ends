@@ -234,8 +234,8 @@ func _initialize() -> void:
 		quit(1)
 		return
 	var expected := [
-		"Where Silence Ends", "Director / Writer / Designer / QA", "Xiaoshengbaby",
-		"Programming & Technical Implementation / Environment & Art / Sound Design", "Deepseek V4 Flash Official Release",
+		"Where Silence Ends", "Director / Writer / Designer / QA", "Adib Mahmud",
+		"Programming & Technical Implementation / Environment & Art / Sound Design", "Adib Mahmud",
 		"Tools", "Godot 4.8", "Blender", "Linux Port & Development", "Adib Mahmud", "Thank You for Playing",
 	]
 	var labels: Array = ui._credit_labels
