@@ -1,0 +1,53 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Where Silence Ends
+Upstream-Author: Mingqi Zhang
+Source: https://github.com/MingqiZhang0/country-lane-demo-horror-game
+
+Files: *
+Copyright: 2026 Mingqi Zhang
+License: MIT
+
+License: MIT
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+ .
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+
+Files: assets/kenney_nature assets/kenney_suburban assets/textures/asphalt_*
+  assets/textures/bark_brown_01* assets/trees/tree_10_bark_brown_01_*
+Copyright: Kenney / Poly Haven contributors
+License: CC0-1.0
+ Kenney Nature Kit and City Kit Suburban assets, and Poly Haven
+ asphalt/bark textures, are distributed under CC0 1.0 Universal
+ (https://creativecommons.org/publicdomain/zero/1.0/). See
+ assets/kenney_nature/License.txt and assets/kenney_suburban/License.txt.
+
+Files: assets/buddha/naga_enthroned_buddha.glb
+Copyright: Cleveland Museum of Art
+License: CC0-1.0
+ Naga-Enthroned Buddha, accession 1963.263, released by the Cleveland
+ Museum of Art under CC0 1.0 (embedded GLB metadata, Sketchfab model
+ de8310ead8b54d889b30225ad7fa0cdb by @clevelandart, and the museum
+ Open Access API). See CREDITS.md for full provenance, including the
+ historical aigei.com intermediary download note.
+
+Files: assets/sounds/daughter_whisper.ogg assets/sounds/final_girl_*.ogg
+Copyright: Mingqi Zhang / Microsoft
+License: MIT
+ Girl's voice lines were generated with Microsoft Edge TTS
+ (zh-CN-XiaoyiNeural) via edge-tts for this project only, per
+ CREDITS.md. No separate commercial redistribution rights are claimed
+ for the generated voices beyond this project's MIT-licensed work.
