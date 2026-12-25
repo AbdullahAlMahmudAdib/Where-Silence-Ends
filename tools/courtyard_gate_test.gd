@@ -60,7 +60,7 @@ func _initialize() -> void:
 	# ---- 1+3 无钥匙：只显示"查看门锁"；拿钥匙后显示"用钥匙开门" ----
 	await _set_player(Vector3(2.5, 0.1, -1.2))
 	var p0: String = _lock.get_prompt()
-	_check("无钥匙提示='[E] 查看门锁'", p0 == "[E] 查看门锁", p0)
+	_check("无钥匙提示='[E] Inspect the lock'", p0 == "[E] Inspect the lock", p0)
 
 	# ---- 2 射线命中锁（交互检测方式）+ 门板/墙体碰撞 ----
 	var lock_pos: Vector3 = _lock.global_position
@@ -97,7 +97,7 @@ func _initialize() -> void:
 	# ---- 3 拿钥匙后显示开门提示 ----
 	vt0.set("has_courtyard_key", true)
 	var p1: String = _lock.get_prompt()
-	_check("拿钥匙后提示='[E] 用钥匙开门'", p1 == "[E] 用钥匙开门", p1)
+	_check("拿钥匙后提示='[E] Unlock gate'", p1 == "[E] Unlock gate", p1)
 
 	# ---- 5 快速连按 E 不重复 ----
 	_lock.interact()
