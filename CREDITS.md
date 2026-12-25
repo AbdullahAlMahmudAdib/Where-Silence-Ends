@@ -25,3 +25,8 @@
 
 - Icons, most textures, sound effects, music and the procedural environment — created in-project.
 - Fonts: system fonts（SystemFont）are used; no external fonts are bundled.
+
+## Linux Port / Linux 移植
+
+- **Linux Port & Development — Adib Mahmud**: native Linux port of the original game (Godot 4.8, Ubuntu x86_64), including repository/LFS repair, English localization, Linux QA, and packaging (native executable, AppImage, Debian package). The Linux port does not claim authorship of the original game's assets, story, music, sound design, or voice acting, which remain credited above.
+- **Language configuration**: character voices are the original Chinese recordings (see External Services above); all on-screen text is English, including subtitles.

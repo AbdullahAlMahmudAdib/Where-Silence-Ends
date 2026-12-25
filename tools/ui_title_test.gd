@@ -44,6 +44,8 @@ func _initialize() -> void:
 		"Tools",
 		"Godot 4.8",
 		"Blender",
+		"Linux Port & Development",
+		"Adib Mahmud",
 		"Thank You for Playing",
 	]
 	var ok := credits.size() == expected.size()

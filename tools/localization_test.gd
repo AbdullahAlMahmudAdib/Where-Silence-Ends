@@ -247,7 +247,7 @@ func _initialize() -> void:
 	# 英文职务行按 ui.gd 的排版规则 " / " → "\n"（避免最长行撑宽整列）
 	var want_en := ["Where Silence Ends", "Director / Writer / Designer / QA", "Xiaoshengbaby",
 		"Programming & Technical Implementation\nEnvironment & Art\nSound Design",
-		"Deepseek V4 Flash Official Release", "Tools", "Godot 4.8", "Blender", "Thank You for Playing"]
+		"Deepseek V4 Flash Official Release", "Tools", "Godot 4.8", "Blender", "Linux Port & Development", "Adib Mahmud", "Thank You for Playing"]
 	if lines.size() != want_en.size():
 		_failmsg("英文名单行数=%d（应 %d）" % [lines.size(), want_en.size()])
 		return
@@ -272,7 +272,7 @@ func _initialize() -> void:
 	print("LOC E: 中文名单 = %s" % str(lines))
 	var want_zh := ["Where Silence Ends", "Director / Writer / Designer / QA", "Xiaoshengbaby",
 		"Programming & Technical Implementation / Environment & Art / Sound Design",
-		"Deepseek V4 Flash Official Release", "Tools", "Godot 4.8", "Blender", "Thank You for Playing"]
+		"Deepseek V4 Flash Official Release", "Tools", "Godot 4.8", "Blender", "Linux Port & Development", "Adib Mahmud", "Thank You for Playing"]
 	if lines.size() != want_zh.size():
 		_failmsg("中文名单行数=%d（应 %d）" % [lines.size(), want_zh.size()])
 		return
