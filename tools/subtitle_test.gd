@@ -187,22 +187,26 @@ func _initialize() -> void:
 	player.global_position = door.global_position + Vector3(-1.8, 0.1, 0)
 	main.storm.set("state", 2)
 	area.interact()   # 敲门
-	# 采样：记录 (t, 播放中, 字幕显示, 文本)
-	var samples: Array = []   # [t, playing, shown, text]
+	# 采样：记录 (墙钟时间戳, 播放中, 字幕显示, 文本)
+	# 时间戳直接取 Time.get_ticks_msec() 差值（避免 t += 步长 的浮点累积漂移，
+	# 也避免暂停注入的等待时间污染句间保留时长测量）。
+	var samples: Array = []   # [t_s, playing, shown, text]
 	var done_t := -1.0
+	var start_msec: int = Time.get_ticks_msec()
 	t = 0.0
 	while t < 12.0:
 		# 注意：father_whisper 的播放器也叫 GirlVoicePlayer——必须限定在 gr 下查找。
 		# 音频结束时刻用 playing 翻转采样（headless 下 finished 信号对额外监听者
 		# 的投递时机不可靠，但游戏内 await finished 的时序由采样交叉验证正确）
 		var vp: AudioStreamPlayer3D = gr.find_child("GirlVoicePlayer", true, false) as AudioStreamPlayer3D
-		samples.append([t, vp != null and vp.playing, _shown(), _text()])
+		var now_s: float = float(Time.get_ticks_msec() - start_msec) / 1000.0
+		samples.append([now_s, vp != null and vp.playing, _shown(), _text()])
 		if bool(gr.final_dialogue_finished):
-			done_t = t
+			done_t = now_s
 			break
-		# 暂停注入（F）：第二句字幕淡入完成后暂停 0.15s 再恢复（短暂停，
-		# 不影响"音频结束后 0.1~0.6s 消失"的分析窗口）
-		if _text() == "那些花，开得可红了。" and label.modulate.a > 0.95 \
+		# 暂停注入（F）：第二句字幕淡入完全完成（alpha=1.0）后暂停 0.15s 再恢复
+		# （短暂停，不影响"音频结束后 0.1~0.6s 消失"的分析窗口）
+		if _text() == "那些花，开得可红了。" and label.modulate.a >= 0.999 \
 				and not bool(ui.get("_paused")) and not _pause_done:
 			paused = true
 			await create_timer(0.15, true).timeout
@@ -216,8 +220,8 @@ func _initialize() -> void:
 				_failmsg("暂停/恢复导致字幕重复或自行淡出")
 				return
 			_pause_done = true
-		await create_timer(0.05, true).timeout
-		t += 0.05
+		await create_timer(0.01, true).timeout
+		t += 0.01
 	if done_t < 0:
 		_failmsg("最终三句未走完（final_dialogue_finished 未置位）")
 		return
@@ -244,7 +248,7 @@ func _initialize() -> void:
 	if not seq_ok:
 		_failmsg("三句字幕未按顺序逐句出现")
 		return
-	# 每句等音频真正结束：以 playing 由 true→false 的翻转时刻为音频末（0.05s 采样粒度）
+	# 每句等音频真正结束：以 playing 由 true→false 的翻转时刻为音频末（10ms 墙钟时间戳采样，量化误差 ±0.01s）
 	var play_ends: Array = []
 	for i in range(1, samples.size()):
 		if samples[i - 1][1] and not samples[i][1]:
