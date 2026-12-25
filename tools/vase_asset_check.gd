@@ -49,4 +49,13 @@ func _initialize() -> void:
 	print("ASSET: MeshInstance=%d Shard=%d 花束=%s" % [mesh_count, shards, str(has_bundle)])
 	print("ASSET: 整体包围盒 pos=%s size=%s" % [aabb.position, aabb.size])
 	print("ASSET: 包围盒中心=%s（撞击点应≈原点附近）" % (aabb.position + aabb.size / 2.0))
+	# 断言（Phase 4 强化）：数量/动画/花束/原点不符必须失败
+	var center: Vector3 = aabb.position + aabb.size / 2.0
+	var anim_ok: bool = ap.has_animation("VaseAnim") and ap.get_animation("VaseAnim").length > 1.8 and ap.get_animation("VaseAnim").length < 2.1
+	if not anim_ok or mesh_count != 35 or shards != 33 or not has_bundle \
+			or absf(center.x) > 0.1 or absf(center.z) > 0.1 or center.y < 0.0 or center.y > 0.4:
+		print("ASSET FAIL: VaseAnim_ok=%s meshes=%d shards=%d bundle=%s center=%s" % [str(anim_ok), mesh_count, shards, str(has_bundle), center])
+		quit(1)
+		return
+	print("ASSET PASS")
 	quit(0)

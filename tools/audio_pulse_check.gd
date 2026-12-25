@@ -4,10 +4,16 @@ extends SceneTree
 
 const Synth := preload("res://scripts/audio_synth.gd")
 
-func _write_wav(path: String, wav: AudioStreamWAV) -> void:
+func _write_wav(path: String, wav: AudioStreamWAV) -> bool:
+	if wav == null or wav.data.size() == 0:
+		print("WAV FAIL: 空音频流 " + path)
+		return false
 	var sr: int = wav.mix_rate
 	var data: PackedByteArray = wav.data
 	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		print("WAV FAIL: 无法打开写入 " + path)
+		return false
 	f.store_buffer("RIFF".to_ascii_buffer())
 	f.store_32(36 + data.size())
 	f.store_buffer("WAVE".to_ascii_buffer())
@@ -23,9 +29,20 @@ func _write_wav(path: String, wav: AudioStreamWAV) -> void:
 	f.store_32(data.size())
 	f.store_buffer(data)
 	f.close()
+	var rf := FileAccess.open(path, FileAccess.READ)
+	if rf == null or rf.get_length() <= 44:
+		print("WAV FAIL: 写后文件缺失/过小 " + path)
+		return false
 	print("WAV WRITTEN " + path)
+	return true
 
 func _initialize() -> void:
-	_write_wav("res://tools/canopy_fixed.wav", await Synth.rain_canopy())
-	_write_wav("res://tools/rustle_fixed.wav", await Synth.rustle())
+	# 断言（Phase 4 强化）：任一合成 WAV 写失败/为空必须失败
+	var ok1: bool = _write_wav("res://tools/canopy_fixed.wav", await Synth.rain_canopy())
+	var ok2: bool = _write_wav("res://tools/rustle_fixed.wav", await Synth.rustle())
+	if not ok1 or not ok2:
+		print("AUDIO PULSE CHECK FAIL")
+		quit(1)
+		return
+	print("AUDIO PULSE CHECK PASS")
 	quit(0)

@@ -49,5 +49,30 @@ func _initialize() -> void:
 	print("CHECK: AABB pos=%s size=%s" % [aabb.position, aabb.size])
 	print("CHECK: 总高=%.1fm（应≈80，BUDDHA_HEIGHT） 最大宽=%.1fm 底部z=%.1f（应≈0）" % [aabb.size.y, aabb.size.x, aabb.position.y])
 	print("CHECK: buddha_root 位置=%s（应 (0,0,-120)）" % [broot.global_position])
+	# 断言（Phase 4 强化）：缺失 GLB 时 12 部件/高度/位置必然不符，必须失败而非 DONE
+	var fails := 0
+	if mi_count != 12:
+		fails += 1
+		print("CHECK FAIL: MeshInstances=%d（应 12）" % mi_count)
+	if normal_count != 12:
+		fails += 1
+		print("CHECK FAIL: normal_materials=%d（应 12）" % normal_count)
+	if shadow_off != mi_count:
+		fails += 1
+		print("CHECK FAIL: shadow_off=%d/%d（应全部关闭）" % [shadow_off, mi_count])
+	if absf(aabb.size.y - 80.0) > 2.0:
+		fails += 1
+		print("CHECK FAIL: 总高=%.1f（应≈80）" % aabb.size.y)
+	if absf(aabb.position.y) > 1.0:
+		fails += 1
+		print("CHECK FAIL: 底部y=%.1f（应≈0）" % aabb.position.y)
+	if broot.global_position.distance_to(Vector3(0, 0, -120)) > 0.5:
+		fails += 1
+		print("CHECK FAIL: buddha_root 位置=%s（应 (0,0,-120)）" % broot.global_position)
+	if fails > 0:
+		print("BUDDHA REAL CHECK FAIL (%d 项)" % fails)
+		quit(1)
+		return
+	print("BUDDHA REAL CHECK PASS")
 	print("BUDDHA REAL CHECK DONE")
 	quit(0)

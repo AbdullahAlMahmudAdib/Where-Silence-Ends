@@ -107,6 +107,12 @@ func _run() -> void:
 	print("BUDDHA: world_origin=%s size=%s 总高=%.1fm 距离玩家=%.1fm" % [aabb.position, aabb.size, aabb.size.y, dist])
 	print("BUDDHA 位置检查: x=%.1f（应≈0 道路中轴） z=%.1f（应 < -100 道路尽头远处）" % [broot.global_position.x, broot.global_position.z])
 	print("BUDDHA 高度检查: %.1fm（应≈80，BUDDHA_HEIGHT） 距离检查: %.1fm（应 100~180m）" % [aabb.size.y, dist])
+	# 断言（Phase 4 强化）：高度/轴线/距离不符必须失败
+	if absf(aabb.size.y - 80.0) > 2.0 or absf(broot.global_position.x) > 0.5 \
+			or broot.global_position.z > -100.0 or dist < 100.0 or dist > 180.0:
+		print("FAIL: 佛像客观项不符（高=%.1f x=%.1f z=%.1f 距=%.1f）" % [aabb.size.y, broot.global_position.x, broot.global_position.z, dist])
+		quit(1)
+		return
 
 	# 4) 望向佛像（= 望向道路前方）→ REVEALED → 受控双闪（此后 FPS 采样进入"道路前方"桶）
 	_looking_road = true
@@ -119,6 +125,11 @@ func _run() -> void:
 		await create_timer(0.02, true).timeout
 		t += 0.02
 	print("BUDDHA 触发时点积: dot=%.2f（阈值 0.30，佛影在正前方看路即触发）" % buddha.get("_last_dot"))
+	# 断言（Phase 4 强化）：必须进入 REVEALED
+	if int(buddha.get("state")) != 2:
+		print("FAIL: 未进入 REVEALED（state=%s）" % buddha.state_name())
+		quit(1)
+		return
 
 	# 截图 1/2：闪电前与第二闪强度峰值。若 REVEALED 后双闪已在轮询间隙执行完
 	# （_flash_in<0），峰值不可重现——跳过抓拍（佛影出现/淡出/删除链已由后续断言覆盖）。
@@ -158,6 +169,11 @@ func _run() -> void:
 	player.global_position = Vector3(0, 0.1, 30.0)
 	await create_timer(3.0, true).timeout
 	print("BUDDHA 防重入: state=%s flashes=%d（应 REVEALED/1）" % [buddha.state_name(), int(buddha.get("stats")["flashes"])])
+	# 断言（Phase 4 强化）：双闪恰一次、防重入状态正确（子节点数与淡出时序相关，不作硬断言）
+	if int(buddha.get("state")) != 2 or int(buddha.get("stats")["flashes"]) != 1:
+		print("FAIL: 防重入不符（state=%s flashes=%s）" % [buddha.state_name(), str(buddha.get("stats")["flashes"])])
+		quit(1)
+		return
 	print("BUDDHA 节点数检查: 子节点=%d（应为 2：RevealArea/共鸣；BuddhaRoot 淡出后删除）" % buddha.get_child_count())
 
 	# 6) 淡出删除验证：双闪结束后 0.5s 起 5s 淡出 → buddha_root 应被删除
@@ -175,11 +191,17 @@ func _run() -> void:
 
 	# 月光/曝光恢复
 	print("BUDDHA 恢复: moon=%.2f exposure=%.2f（应 0.45/0.9）" % [main.moon_light.light_energy, main.environment.tonemap_exposure])
+	# 断言（Phase 4 强化）：显影后月光/曝光必须恢复
+	if absf(main.moon_light.light_energy - 0.45) > 0.02 or absf(main.environment.tonemap_exposure - 0.9) > 0.02:
+		print("FAIL: 月光/曝光未恢复（moon=%.2f exposure=%.2f）" % [main.moon_light.light_energy, main.environment.tonemap_exposure])
+		quit(1)
+		return
 	# 显影后（佛像已删除）的道路前方视角采样 3s
 	_post_reveal = true
 	await create_timer(3.0, true).timeout
 	_post_reveal = false
 
 	print("FPS_DEFAULT=%.1f FPS_ROAD_REVEAL=%.1f FPS_ROAD_POST_AFTER_DELETE=%.1f FPS_FLASH_FRAMES=%.1f" % [_fps_sum / maxf(_fps_n, 1), _fps_sum_road / maxf(_fps_n_road, 1), _fps_sum_post / maxf(_fps_n_post, 1), _fps_sum_flash / maxf(_fps_n_flash, 1)])
+	print("BUDDHA TEST PASS")
 	print("BUDDHA TEST DONE")
 	quit(0)

@@ -21,4 +21,28 @@ func _initialize() -> void:
 	print("ANCHOR: 纸条 global=%s rect=%s" % [paper.global_position, paper.get_global_rect()])
 	var vp: Viewport = get_root()
 	print("ANCHOR: content_scale_size=%s mode=%s aspect=%s" % [vp.content_scale_size, vp.content_scale_mode, vp.content_scale_aspect])
+	# 断言（Phase 4 强化）：锚点/偏移/尺寸/画布尺寸不符必须失败
+	var fails := 0
+	if prompt == null or paper == null:
+		fails += 1
+		print("ANCHOR FAIL: prompt/paper 节点缺失")
+	else:
+		if not is_equal_approx(prompt.anchor_left, 0.5) or not is_equal_approx(prompt.anchor_top, 0.5) \
+				or absf(prompt.offset_left + 350.0) > 1.0 or absf(prompt.offset_top - 300.0) > 1.0 \
+				or prompt.size.distance_to(Vector2(700, 50)) > 1.0:
+			fails += 1
+			print("ANCHOR FAIL: 提示锚点/偏移/尺寸不符")
+		if not is_equal_approx(paper.anchor_left, 0.0) or not is_equal_approx(paper.anchor_top, 0.0) \
+				or absf(paper.offset_left - 680.0) > 1.0 or absf(paper.offset_top - 260.0) > 1.0 \
+				or paper.size.distance_to(Vector2(560, 560)) > 1.0:
+			fails += 1
+			print("ANCHOR FAIL: 纸条面板锚点/偏移/尺寸不符")
+	if vp.content_scale_size != Vector2i(1920, 1080):
+		fails += 1
+		print("ANCHOR FAIL: content_scale_size=%s（应 1920x1080）" % vp.content_scale_size)
+	if fails > 0:
+		print("UI ANCHOR CHECK FAIL (%d 项)" % fails)
+		quit(1)
+		return
+	print("ANCHOR PASS")
 	quit(0)

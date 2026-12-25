@@ -34,4 +34,11 @@ func _initialize() -> void:
 				print("DECO: %s @ %s albedo=%s" % [node.name, p, str(albedo)])
 	# 白名单：门板/横杆/竖杆/门框柱/锁（木色 0.25,0.17,0.12 也是 is_deco+is_tan）
 	print("CLEAR: 区块内 MeshInstance3D 总数=%d，疑似装饰物=%d" % [all, deco])
+	# 断言（Phase 4 强化）：扫描为空 = 世界生成/场景缺失，必须失败。
+	# 疑似装饰物计数含白名单门/房构件（见上注释），不作 ==0 断言。
+	if all == 0:
+		print("CLEAR FAIL: 区块内未扫描到 MeshInstance3D（世界生成异常）")
+		quit(1)
+		return
+	print("GATE CLEAR CHECK PASS（扫描完成，计数见上）")
 	quit(0)
