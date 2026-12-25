@@ -76,6 +76,11 @@ var _quit_msg: Label
 var _quit_yes_btn: Button
 var _quit_no_btn: Button
 var _fade: ColorRect
+var _splash: ColorRect
+var _splash_label: Label
+var _splash_tween: Tween
+var _splash_active := false
+static var _splash_shown := false   # splash shows once per app run (not on return-to-title)
 
 # ---- 标题路灯（恐怖氛围）----
 var _title_text_width: float = 0.0    # 当前语言标题文字宽（路灯定位用，_apply_title_font 维护）
@@ -118,14 +123,14 @@ func _process(delta: float) -> void:
 
 
 func _finish_ready() -> void:
-	# 启动淡入（黑幕 → 主界面），期间屏蔽输入
+	# 启动淡入（黑幕 → 主界面），期间屏蔽输入；闪屏期间推迟淡入，全黑后再揭开菜单
 	_fade.mouse_filter = Control.MOUSE_FILTER_STOP
-	var tw := create_tween()
-	tw.tween_property(_fade, "color:a", 0.0, 0.8).set_trans(Tween.TRANS_SINE)
-	tw.tween_callback(func():
-		_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE)
+	if not _splash_active:
+		_start_fade_in()
 	# 默认焦点："开始游戏"
 	(_menu_buttons[0] as Button).grab_focus()
+	if _splash_active:
+		_play_splash()
 	# 主界面出现后约 1.5s 音乐淡入（黑幕淡出 0.8s 完成后音乐才渐强；延迟不阻塞主线程）。
 	# await 后防御：场景已释放 / 已淡出（期间点了开始游戏）则直接返回。
 	if _music != null:
@@ -229,6 +234,7 @@ func _build() -> void:
 	_build_ambience()
 	_build_music()
 	_build_click_sound()
+	_build_splash()
 
 
 ## 深灰蓝底 + 着色器（雨丝 / 雾 / 红灯笼远光 / 暗角）
@@ -903,6 +909,85 @@ func _on_quit_confirm() -> void:
 
 
 # ---------- 过渡淡黑 ----------
+## 启动闪屏：黑底上 "Adib Mahmud" 淡入淡出后露出主界面（每局运行仅一次，可点击/按键跳过）
+func _build_splash() -> void:
+	if _splash_shown:
+		return
+	_splash_shown = true
+	_splash = ColorRect.new()
+	_splash.name = "SplashLayer"
+	_splash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_splash.color = Color(0.0, 0.0, 0.0, 1.0)
+	_splash.mouse_filter = Control.MOUSE_FILTER_STOP
+	_splash.gui_input.connect(_on_splash_gui_input)
+	_splash_label = Label.new()
+	_splash_label.name = "SplashName"
+	_splash_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_splash_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_splash_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_splash_label.text = "Adib Mahmud"
+	_splash_label.add_theme_font_size_override("font_size", 64)
+	_splash_label.add_theme_color_override("font_color", Color(0.9, 0.84, 0.72))
+	_splash_label.modulate.a = 0.0
+	_splash_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_splash.add_child(_splash_label)
+	add_child(_splash)
+	_splash_active = true
+
+
+func _play_splash() -> void:
+	if not _splash_active or _splash == null:
+		return
+	if _splash_tween != null and _splash_tween.is_valid():
+		_splash_tween.kill()
+	_splash_tween = create_tween()
+	_splash_label.modulate.a = 0.0
+	_splash_tween.tween_property(_splash_label, "modulate:a", 1.0, 0.35).set_trans(Tween.TRANS_SINE)
+	_splash_tween.tween_interval(0.6)
+	_splash_tween.tween_property(_splash_label, "modulate:a", 0.0, 0.35).set_trans(Tween.TRANS_SINE)
+	_splash_tween.tween_property(_splash, "color:a", 0.0, 0.5).set_trans(Tween.TRANS_SINE)
+	_splash_tween.tween_callback(_on_splash_done)
+
+
+func _skip_splash() -> void:
+	if not _splash_active:
+		return
+	if _splash_tween != null and _splash_tween.is_valid():
+		_splash_tween.kill()
+	_splash_tween = create_tween()
+	_splash_tween.tween_property(_splash, "color:a", 0.0, 0.2)
+	_splash_tween.parallel().tween_property(_splash_label, "modulate:a", 0.0, 0.2)
+	_splash_tween.tween_callback(_on_splash_done)
+
+
+func _on_splash_done() -> void:
+	_splash_active = false
+	if _splash != null:
+		_splash.visible = false
+	if _fade != null:
+		_start_fade_in()
+
+
+func _start_fade_in() -> void:
+	var tw := create_tween()
+	tw.tween_property(_fade, "color:a", 0.0, 0.8).set_trans(Tween.TRANS_SINE)
+	tw.tween_callback(func():
+		_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE)
+
+
+func _on_splash_gui_input(event: InputEvent) -> void:
+	if not _splash_active:
+		return
+	var pressed := false
+	if event is InputEventMouseButton:
+		pressed = event.pressed
+	elif event is InputEventKey:
+		pressed = event.pressed and not event.echo
+	if pressed:
+		_skip_splash()
+		get_viewport().set_input_as_handled()
+
+
 func _build_fade() -> void:
 	_fade = ColorRect.new()
 	_fade.name = "FadeLayer"
@@ -1075,6 +1160,10 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _splash_active:
+		if event is InputEventKey and event.pressed and not event.echo:
+			_skip_splash()
+		# fall through: Esc panel handling below still runs
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	if event.keycode == KEY_ESCAPE:
