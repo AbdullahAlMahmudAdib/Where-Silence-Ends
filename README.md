@@ -1,11 +1,13 @@
 **English** | [简体中文](README_CN.md)
 
-# Country Lane
+# Where Silence Ends
 
 > A short first-person psychological horror game set on a stormy rural Chinese lane.
 
+Native Linux port of the original *Country Lane* （乡间小巷）.
+
 - Version: v0.1.0 Demo
-- Engine: Godot 4.7
+- Engine: Godot 4.8
 
 ## About
 

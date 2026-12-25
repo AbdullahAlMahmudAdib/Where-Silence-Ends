@@ -10,7 +10,7 @@ config_version=5
 
 [application]
 
-config/name="乡间小巷"
+config/name="Where Silence Ends"
 config/version="0.1.0"
 run/main_scene="res://ui/main_menu.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.MingqiZhang0.WhereSilenceEnds</id>
+  <name>Where Silence Ends</name>
+  <summary>A short first-person psychological horror game set on a stormy rural Chinese lane</summary>
+  <description>
+    <p>The player walks along a rural Chinese lane through a heavy storm at night. Street lamps going out one by one, houses, woods, spatial sounds, and inexplicable events lead the protagonist toward a repressed memory.</p>
+  </description>
+  <launchable type="desktop-id">io.github.MingqiZhang0.WhereSilenceEnds.desktop</launchable>
+  <provides>
+    <binary>WhereSilenceEnds.x86_64</binary>
+  </provides>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer>
+    <name>Mingqi Zhang</name>
+  </developer>
+  <url type="homepage">https://github.com/MingqiZhang0/country-lane-demo-horror-game</url>
+  <categories>
+    <category>Game</category>
+  </categories>
+  <releases>
+    <release version="0.1.0" date="2026-12-25"/>
+  </releases>
+</component>

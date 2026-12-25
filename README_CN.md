@@ -1,11 +1,13 @@
 [English](README.md) | **简体中文**
 
-# 《乡间小巷》
+# 《Where Silence Ends》
 
 > 一款发生在中国乡村暴雨深夜中的第一人称心理恐怖短篇游戏。
 
+Linux 原生移植版（原名《乡间小巷》/ Country Lane）。
+
 - 版本：v0.1.0 Demo
-- 引擎：Godot 4.7
+- 引擎：Godot 4.8
 
 ## 游戏简介
 

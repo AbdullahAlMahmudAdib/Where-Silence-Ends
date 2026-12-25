@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Where Silence Ends
+Comment=A short first-person psychological horror game set on a stormy rural Chinese lane
+Exec=WhereSilenceEnds.x86_64
+Icon=where-silence-ends
+Categories=Game;
+Terminal=false
+StartupWMClass=WhereSilenceEnds
