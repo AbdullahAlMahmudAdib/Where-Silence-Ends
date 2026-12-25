@@ -1,10 +1,8 @@
-**English** | [简体中文](README_CN.md)
-
 # Where Silence Ends
 
 > A short first-person psychological horror game set on a stormy rural Chinese lane.
 
-Native Linux port of the original *Country Lane* （乡间小巷）.
+Native Linux port of the original *Country Lane*.
 
 - Version: v0.1.0 Demo
 - Engine: Godot 4.8
@@ -35,6 +33,35 @@ The player walks along a rural Chinese lane through a heavy storm at night. Stre
 
 *Blackout and storm rain*
 
+## Linux Port — Rebuilt for Godot 4.8
+
+This release is rebuilt from scratch for **native Linux (Ubuntu, x86_64)** with **Godot 4.8** — no Wine, Proton, Godot Editor, or MCP needed at runtime. It supports Wayland and X11, Vulkan (Forward+) with an OpenGL Compatibility fallback.
+
+Build everything yourself:
+
+```bash
+git clone https://github.com/AbdullahAlMahmudAdib/Where-Silence-Ends.git
+cd Where-Silence-Ends
+# set GODOT_BIN / GODOT_TEMPLATES_DIR / APPIMAGETOOL, then:
+linux/build-release.sh   # native executable + AppImage + .deb
+```
+
+See [linux/PACKAGING.md](linux/PACKAGING.md) for dependencies and install/remove instructions. The builder produces:
+
+- Native executable — `WhereSilenceEnds.x86_64`
+- AppImage — `WhereSilenceEnds-x86_64.AppImage`
+- Debian package — `where-silence-ends_0.1.0_amd64.deb`
+
+## Improvements in this port
+
+- **Godot 4.8:** full reimport and rebuild for Linux (the original release was Godot 4.7 / Windows-only).
+- **Fresh-clone fixes:** repaired the vase GLB's Git LFS tracking and restored the original Naga Enthroned Buddha model from historical LFS (exact original bytes), so a clean clone contains every asset.
+- **English-only text:** all on-screen text is English by default (menus, prompts, note, subtitles, credits). The original Chinese voice acting is retained, with English subtitles.
+- **Startup splash:** the game opens on a black screen showing "Adib Mahmud", then fades into the menu. Any key or click skips it.
+- **Credits:** Director/Writer/Designer/QA, Programming & Sound Design, and Linux Port & Development are credited to **Adib Mahmud** (see Credits below and [CREDITS.md](CREDITS.md)).
+- **Linux packaging:** desktop launcher, hicolor icons, AppStream metadata, and a `.deb` with correct runtime dependency declarations.
+- **Hardened tests:** subtitle timing race fixed and diagnostic tests strengthened to fail loudly; the full 41-test suite passes on Linux / Godot 4.8.
+
 ## Features
 
 - A short first-person psychological horror experience
@@ -45,18 +72,19 @@ The player walks along a rural Chinese lane through a heavy storm at night. Stre
 - Flashlight exploration
 - Light environmental puzzles
 - No combat, no chases, no complex inventory
-- Simplified Chinese and English support
-- The girl's voice lines remain in Chinese; English mode provides English subtitles
+- English on-screen text throughout (menu, prompts, note, subtitles, credits)
+- The girl's voice lines remain in Chinese; English subtitles are shown
 - Volume settings (Master / Ambient / Effects) persist across sessions, from both the main-menu settings and the in-game pause menu
 
 ## Download and Play
 
-Download the latest Windows build from [GitHub Releases](../../releases/latest).
+This is a native Linux release — build it from source (see the Linux Port section above), or run the artifacts produced by `linux/build-release.sh`:
 
-1. Download the Windows ZIP archive.
-2. Extract the entire archive.
-3. Run `乡间小巷.exe`.
-4. Do not launch the executable directly from inside the ZIP archive.
+1. Native executable: `./build/linux/WhereSilenceEnds.x86_64`
+2. AppImage: `./build/WhereSilenceEnds-x86_64.AppImage`
+3. Debian package: `sudo apt install ./build/where-silence-ends_0.1.0_amd64.deb` (remove with `sudo dpkg -r where-silence-ends`)
+
+See [linux/PACKAGING.md](linux/PACKAGING.md) for prerequisites and dependency details.
 
 ## Controls
 
@@ -71,11 +99,10 @@ Download the latest Windows build from [GitHub Releases](../../releases/latest).
 
 ## Languages
 
-- Simplified Chinese
-- English
-- The girl's voice lines are always in Chinese, even in English mode.
-- English mode provides English subtitles for the voice lines.
-- The menu, settings, interaction prompts, notes, subtitles, pause menu, and credits are fully localized.
+- All on-screen text is English.
+- The girl's voice lines remain in Chinese (original recordings).
+- English subtitles are shown for all voice lines.
+- The menu, settings, interaction prompts, notes, subtitles, pause menu, and credits are fully in English.
 
 ## Running from Source
 

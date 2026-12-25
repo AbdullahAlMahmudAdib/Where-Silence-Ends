@@ -1,6 +1,6 @@
-# Credits / 致谢
+# Credits
 
-## Third-Party Assets / 第三方资源
+## Third-Party Assets
 
 | Asset | Source | Author | License | Used for |
 | --- | --- | --- | --- | --- |
@@ -10,23 +10,23 @@
 | bark_brown_01 | <https://polyhaven.com/> | Poly Haven | CC0 | Tree bark textures (`assets/textures/bark_brown_01_*`, `assets/trees/tree_10_bark_brown_01_*`) |
 | Naga Enthroned Buddha (1963.263) | <https://sketchfab.com/3d-models/1963263-naga-enthroned-buddha-de8310ead8b54d889b30225ad7fa0cdb> / <https://clevelandart.org/art/1963.263> | Cleveland Museum of Art | CC0-1.0 | Buddha apparition model (`assets/buddha/naga_enthroned_buddha.glb`) |
 
-许可文件见 `assets/kenney_nature/License.txt` 与 `assets/kenney_suburban/License.txt`（CC0，https://creativecommons.org/publicdomain/zero/1.0/）。
+License files: `assets/kenney_nature/License.txt` and `assets/kenney_suburban/License.txt` (CC0, https://creativecommons.org/publicdomain/zero/1.0/).
 
-## External Services / 外部服务
+## External Services
 
-- **Girl's voice lines**（女童台词语音）：generated with Microsoft Edge TTS（zh-CN-XiaoyiNeural）via edge-tts，production script `tools/make_girl_voices.sh`。仅用于本项目台词，不构成资源再分发。
+- **Girl's voice lines**: generated with Microsoft Edge TTS (zh-CN-XiaoyiNeural) via edge-tts, production script `tools/make_girl_voices.sh`. Produced for this project's dialogue only; not a standalone voice-asset redistribution.
 
-## Model Source Notes / 模型来源说明
+## Model Source Notes
 
-- **Naga Enthroned Buddha**（那伽即位佛，游戏内佛影，`assets/buddha/naga_enthroned_buddha.glb`）：上游原始模型为 Cleveland Museum of Art 发布的 accession 1963.263 模型，GLB 内嵌元数据、Sketchfab 模型页（uid `de8310ead8b54d889b30225ad7fa0cdb`，上传者 @clevelandart）与 Cleveland Museum Open Access API 均标注 **CC0-1.0**（`share_license_status: CC0`）。本项目副本经爱给网 aigei.com（编号 1963.263）转下载，随包 `Read Me !.txt` 声明：「素材来源于互联网公开渠道……仅供参考学习，请勿商用，后果自负。」——该提示针对的是二手转载包，仅作历史来源记录保留，并不改变上游博物馆模型的 CC0 授权状态。原始下载包保存在本地 `downloads/`，不随仓库分发。
-- **装饰花瓶**（vase_shatter 源工程的参考素材）：下载自爱给网 aigei.com。原始下载包保存在本地 `downloads/`，不随仓库分发；游戏内花瓶为本项目在 Blender 中重新制作的碎裂版本。
+- **Naga Enthroned Buddha** (in-game Buddha apparition, `assets/buddha/naga_enthroned_buddha.glb`): the upstream original is the Cleveland Museum of Art model, accession 1963.263. The GLB's embedded metadata, the Sketchfab model page (uid `de8310ead8b54d889b30225ad7fa0cdb`, uploader @clevelandart), and the Cleveland Museum Open Access API all mark it **CC0-1.0** (`share_license_status: CC0`). This project's copy was downloaded via aigei.com (no. 1963.263); the bundled `Read Me !.txt` states (translated): "Material from public internet channels... for reference and study only, please do not use commercially, use at your own risk." That notice applied to the intermediary repackage only and is kept here as historical provenance; it does not change the upstream museum model's CC0 status. The original download package is kept locally in `downloads/` and is not distributed with the repository.
+- **Decorative vase** (reference material for the vase_shatter source project): downloaded from aigei.com. The original download package is kept locally in `downloads/` and is not distributed with the repository; the in-game vase is this project's remade shattering version built in Blender.
 
-## Project-Created Content / 项目自产内容
+## Project-Created Content
 
 - Icons, most textures, sound effects, music and the procedural environment — created in-project.
-- Fonts: system fonts（SystemFont）are used; no external fonts are bundled.
+- Fonts: system fonts (SystemFont) are used; no external fonts are bundled.
 
-## Linux Port / Linux 移植
+## Linux Port
 
 - **Linux Port & Development — Adib Mahmud**: native Linux port of the original game (Godot 4.8, Ubuntu x86_64), including repository/LFS repair, English localization, Linux QA, and packaging (native executable, AppImage, Debian package). The Linux port does not claim authorship of the original game's assets, story, music, sound design, or voice acting, which remain credited above.
 - **Language configuration**: character voices are the original Chinese recordings (see External Services above); all on-screen text is English, including subtitles.
