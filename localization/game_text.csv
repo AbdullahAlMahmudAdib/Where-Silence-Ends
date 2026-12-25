@@ -1,60 +1,62 @@
 keys,zh_CN,en
 TITLE_GAME,Where Silence Ends,Where Silence Ends
-MENU_START,开始游戏,Start Game
-MENU_SETTINGS,设置,Settings
-MENU_QUIT,退出游戏,Quit
-MENU_LANGUAGE,语言,Language
-LANGUAGE_CHINESE,简体中文,简体中文
+MENU_START,Start Game,Start Game
+MENU_SETTINGS,Settings,Settings
+MENU_QUIT,Quit,Quit
+MENU_LANGUAGE,Language,Language
+LANGUAGE_CHINESE,Chinese,Chinese
 LANGUAGE_ENGLISH,English,English
-COMMON_BACK,返回,Back
-COMMON_CONFIRM,确定,Confirm
-COMMON_CANCEL,取消,Cancel
-SETTINGS_MASTER_VOLUME,主音量,Master Volume
-SETTINGS_AMBIENCE_VOLUME,环境音量,Ambience Volume
-SETTINGS_DIALOGUE_VOLUME,对白音量,Dialogue Volume
-SETTINGS_SUBTITLES,字幕,Subtitles
-SETTINGS_DISPLAY_MODE,显示模式,Display Mode
-SETTINGS_WINDOWED,窗口,Windowed
-SETTINGS_FULLSCREEN,全屏,Fullscreen
-SETTINGS_ON,开,On
-SETTINGS_OFF,关,Off
-QUIT_CONFIRM,确定要退出游戏吗？,Are you sure you want to quit?
-RETURN_TO_TITLE,返 回 标 题,Return to Title
-PAUSE_TITLE,暂  停,Paused
-PAUSE_RESUME,继 续 游 戏,Resume
-PAUSE_QUIT,退 出 游 戏,Quit
-PAUSE_ENV,环境声,Ambience
-PAUSE_SFX,音效,Sound FX
-PAUSE_TIP,风声会随着暂停继续响……,The wind keeps blowing while paused……
-TOAST_NIGHT,夜深了……,Night has fallen……
-HINT_CONTROLS,WASD 移动 · Shift 奔跑 · F 手电 · E 交互 · Esc 菜单,WASD Move · Shift Run · F Flashlight · E Interact · Esc Menu
-INTERACT_READ_NOTE,[E] 查看纸条,[E] Read note
-INTERACT_PICK_UP_STICK,[E] 拾取木棍,[E] Pick up stick
-INTERACT_HIT_LEAVES,[E] 敲打树叶,[E] Tap the leaves
-INTERACT_PICK_UP_KEY,[E] 拾取钥匙,[E] Pick up key
-INTERACT_UNLOCK_GATE,[E] 用钥匙开门,[E] Unlock gate
-INTERACT_KNOCK_DOOR,[E] 敲门,[E] Knock
-INTERACT_LOCK_INSPECT,[E] 查看门锁,[E] Inspect the lock
-INTERACT_FALLBACK,交互,Interact
-LETTER_CLOSE,收 起,Close
-NOTE_BODY_P1,爸爸，你还记得我们以前玩的找东西吗？,"Dad, do you remember the finding game
+COMMON_BACK,Back,Back
+COMMON_CONFIRM,Confirm,Confirm
+COMMON_CANCEL,Cancel,Cancel
+SETTINGS_MASTER_VOLUME,Master Volume,Master Volume
+SETTINGS_AMBIENCE_VOLUME,Ambience Volume,Ambience Volume
+SETTINGS_DIALOGUE_VOLUME,Dialogue Volume,Dialogue Volume
+SETTINGS_SUBTITLES,Subtitles,Subtitles
+SETTINGS_DISPLAY_MODE,Display Mode,Display Mode
+SETTINGS_WINDOWED,Windowed,Windowed
+SETTINGS_FULLSCREEN,Fullscreen,Fullscreen
+SETTINGS_ON,On,On
+SETTINGS_OFF,Off,Off
+QUIT_CONFIRM,Are you sure you want to quit?,Are you sure you want to quit?
+RETURN_TO_TITLE,Return to Title,Return to Title
+PAUSE_TITLE,Paused,Paused
+PAUSE_RESUME,Resume,Resume
+PAUSE_QUIT,Quit,Quit
+PAUSE_ENV,Ambience,Ambience
+PAUSE_SFX,Sound FX,Sound FX
+PAUSE_TIP,The wind keeps blowing while paused……,The wind keeps blowing while paused……
+TOAST_NIGHT,Night has fallen……,Night has fallen……
+HINT_CONTROLS,WASD Move · Shift Run · F Flashlight · E Interact · Esc Menu,WASD Move · Shift Run · F Flashlight · E Interact · Esc Menu
+INTERACT_READ_NOTE,[E] Read note,[E] Read note
+INTERACT_PICK_UP_STICK,[E] Pick up stick,[E] Pick up stick
+INTERACT_HIT_LEAVES,[E] Tap the leaves,[E] Tap the leaves
+INTERACT_PICK_UP_KEY,[E] Pick up key,[E] Pick up key
+INTERACT_UNLOCK_GATE,[E] Unlock gate,[E] Unlock gate
+INTERACT_KNOCK_DOOR,[E] Knock,[E] Knock
+INTERACT_LOCK_INSPECT,[E] Inspect the lock,[E] Inspect the lock
+INTERACT_FALLBACK,Interact,Interact
+LETTER_CLOSE,Close,Close
+NOTE_BODY_P1,"Dad, do you remember the finding game
+we used to play?","Dad, do you remember the finding game
 we used to play?"
-NOTE_BODY_P2,从你来的地方开始数，,Start counting from the way you came.
-NOTE_BODY_P3,[u]第四盏灯[/u]下面有一根木棍。,"There's a stick beneath
+NOTE_BODY_P2,Start counting from the way you came.,Start counting from the way you came.
+NOTE_BODY_P3,"There's a stick beneath
+the [u]fourth streetlight[/u].","There's a stick beneath
 the [u]fourth streetlight[/u]."
-NOTE_BODY_P4,拿着它，回到[u]第二盏灯[/u]，,"Take it back to the [u]second streetlight[/u],"
-NOTE_BODY_P5,敲一敲离它最近的那棵树。,and tap the tree closest to it.
-NOTE_BODY_P6,钥匙藏在叶子里。,The key is hidden among the leaves.
-DIALOGUE_DAD,爸爸……,Dad...
-DIALOGUE_FLOWERS_RED,那些花，开得可红了。,The flowers were so red.
-DIALOGUE_WANTED_TO_SEE_ME,你不是一直想见我吗？,Haven't you always wanted to see me?
-CREDITS_ROLE_DIRECTOR,导演 / 编剧 / 策划 / 测试,Director / Writer / Designer / QA
-CREDITS_NAME_DIRECTOR,晓圣baby,晓圣baby
-CREDITS_ROLE_PROGRAM,程序与技术实现 / 场景与美术 / 声音设计,Programming & Technical Implementation / Environment & Art / Sound Design
-CREDITS_NAME_PROGRAM,Deepseek V4 Flash正式版,Deepseek V4 Flash Official Release
-CREDITS_TOOLS,使用工具,Tools
-CREDITS_THANKS,感谢游玩,Thank You for Playing
-LOADING_TITLE,正在进入小巷……,Entering the lane...
-LOADING_PREPARING,正在准备场景……,Preparing the scene...
-LOADING_FAILED,加载失败，请重试或返回主菜单。,Loading failed. Please retry or return to the menu.
-LOADING_BACK_MENU,返回主菜单,Back to Menu
+NOTE_BODY_P4,"Take it back to the [u]second streetlight[/u],","Take it back to the [u]second streetlight[/u],"
+NOTE_BODY_P5,and tap the tree closest to it.,and tap the tree closest to it.
+NOTE_BODY_P6,The key is hidden among the leaves.,The key is hidden among the leaves.
+DIALOGUE_DAD,Dad...,Dad...
+DIALOGUE_FLOWERS_RED,Those flowers were blooming so red.,Those flowers were blooming so red.
+DIALOGUE_WANTED_TO_SEE_ME,Haven't you always wanted to see me?,Haven't you always wanted to see me?
+CREDITS_ROLE_DIRECTOR,Director / Writer / Designer / QA,Director / Writer / Designer / QA
+CREDITS_NAME_DIRECTOR,Xiaoshengbaby,Xiaoshengbaby
+CREDITS_ROLE_PROGRAM,Programming & Technical Implementation / Environment & Art / Sound Design,Programming & Technical Implementation / Environment & Art / Sound Design
+CREDITS_NAME_PROGRAM,Deepseek V4 Flash Official Release,Deepseek V4 Flash Official Release
+CREDITS_TOOLS,Tools,Tools
+CREDITS_THANKS,Thank You for Playing,Thank You for Playing
+LOADING_TITLE,Entering the lane...,Entering the lane...
+LOADING_PREPARING,Preparing the scene...,Preparing the scene...
+LOADING_FAILED,Loading failed. Please retry or return to the menu.,Loading failed. Please retry or return to the menu.
+LOADING_BACK_MENU,Back to Menu,Back to Menu

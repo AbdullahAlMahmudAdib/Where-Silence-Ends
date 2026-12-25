@@ -29,9 +29,10 @@ const DEFAULT_EFFECTS := 1.0     # Effects 总线（暂停菜单 SFX 滑块；�
 const DEFAULT_SUBTITLES := true  # 字幕默认开启
 const DEFAULT_FULLSCREEN := false  # 窗口模式（project.godot 未强制全屏）
 
-## 语言：只允许 zh_CN / en（未知值回退 zh_CN）
+## Language: only zh_CN / en allowed (unknown falls back to en).
+## Phase 6: English is the release default; zh_CN strings render English too.
 const LOCALES := ["zh_CN", "en"]
-const DEFAULT_LOCALE := "zh_CN"
+const DEFAULT_LOCALE := "en"
 
 ## 本地化 CSV 的 .translation 资源（由 localization/game_text.csv 导入生成）
 const TRANSLATION_DIR := "res://localization/"
@@ -171,12 +172,8 @@ func load_settings() -> void:
 	if err != OK:
 		if err != ERR_FILE_NOT_FOUND:
 			push_warning("[Settings] 配置文件损坏（err=%d），使用默认设置" % err)
-		# 首次运行（无配置文件）：按系统语言选择默认语言（zh 开头 → zh_CN，其他 → en）
-		var sys: String = OS.get_locale()
-		if sys.begins_with("zh"):
-			locale = "zh_CN"
-		else:
-			locale = "en"
+		# First run (no config file): English is the release default language.
+		locale = "en"
 		return
 	master_volume = clampf(float(cfg.get_value(CFG_SECTION, "master_volume", DEFAULT_MASTER)), 0.0, 1.0)
 	ambience_volume = clampf(float(cfg.get_value(CFG_SECTION, "ambience_volume", DEFAULT_AMBIENCE)), 0.0, 1.0)
@@ -185,7 +182,7 @@ func load_settings() -> void:
 	subtitles_enabled = bool(cfg.get_value(CFG_SECTION, "subtitles_enabled", DEFAULT_SUBTITLES))
 	fullscreen = bool(cfg.get_value(CFG_SECTION, "fullscreen", DEFAULT_FULLSCREEN))
 	var loc: String = str(cfg.get_value(CFG_LOCALE_SECTION, "locale", DEFAULT_LOCALE))
-	locale = loc if LOCALES.has(loc) else DEFAULT_LOCALE   # 未知/损坏 → zh_CN
+	locale = loc if LOCALES.has(loc) else DEFAULT_LOCALE   # unknown/corrupt -> en
 
 
 func save_settings() -> void:
