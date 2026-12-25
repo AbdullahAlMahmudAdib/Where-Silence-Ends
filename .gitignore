@@ -27,6 +27,3 @@ blend/**/*.png
 blend/**/*.jpg
 blend/**/*.import
 
-# 佛像模型（第三方素材，不入库）：本地开发构建使用，不包含在公开仓库中
-# 仅忽略该文件，不忽略整个 assets/buddha/（目录内说明与配置文件可提交）
-assets/buddha/naga_enthroned_buddha.glb
